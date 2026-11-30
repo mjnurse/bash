@@ -85,8 +85,59 @@ endif
 set t_vb=
 set visualbell
 
+" Line numbers like VS Code: absolute, dim gutter, brighter current line number
+set number
+set norelativenumber
+set numberwidth=4
+set cursorline
+set cursorlineopt=number
+highlight LineNr       ctermfg=240 guifg=#858585
+highlight CursorLineNr ctermfg=250 guifg=#c6c6c6 cterm=NONE gui=NONE
+highlight CursorLine   cterm=NONE gui=NONE
+
+" Dark VS Code look for gvim: black frame, no menu/toolbar/scrollbars
+if has("gui_running")
+    set background=dark
+    set guioptions-=m guioptions-=T guioptions-=r guioptions-=R
+    set guioptions-=l guioptions-=L guioptions-=e
+    highlight Normal       guifg=#d4d4d4 guibg=#1e1e1e
+    highlight NonText      guifg=#404040 guibg=#1e1e1e
+    highlight EndOfBuffer  guifg=#1e1e1e guibg=#1e1e1e
+    highlight LineNr       guibg=#1e1e1e
+    highlight CursorLineNr guibg=#1e1e1e
+    highlight VertSplit    guifg=#000000 guibg=#000000 gui=NONE
+    highlight StatusLine   guifg=#ffffff guibg=#007acc gui=NONE
+    highlight StatusLineNC guifg=#858585 guibg=#252526 gui=NONE
+    highlight TabLine      guifg=#858585 guibg=#252526 gui=NONE
+    highlight TabLineFill  guibg=#000000 gui=NONE
+    highlight TabLineSel   guifg=#ffffff guibg=#1e1e1e gui=NONE
+    highlight Visual       guibg=#264f78
+endif
+
+" Open each file in its own tab, like VS Code
+" (gvim only; terminal vim keeps its normal behaviour)
+if has("gui_running")
+    set showtabline=2
+    set switchbuf=usetab,newtab
+    augroup tabPerFile
+        autocmd!
+        " gvim a b c  ->  one tab per file
+        autocmd VimEnter * if argc() > 1 && !&diff | silent! tab ball | endif
+    augroup END
+    " :e file  ->  opens in a new tab (:e with no argument still reloads)
+    cnoreabbrev <expr> e (getcmdtype() == ':' && getcmdline() ==# 'e') ? 'tabedit' : 'e'
+endif
+
 " Disable auto wrap
 set formatoptions-=t
+
+" Terminal key codes for Alt/Alt-Shift + arrows (xterm style)
+if !has("gui_running") && !has("nvim")
+    map  <Esc>[1;3A <A-Up>
+    map  <Esc>[1;3B <A-Down>
+    map  <Esc>[1;4A <A-S-Up>
+    map  <Esc>[1;4B <A-S-Down>
+endif
 
 " Map Alt-Up to move the current line up
 noremap <A-Up> :m .-2<CR>==
@@ -101,12 +152,12 @@ vnoremap <A-Down> :m '>+1<CR>gv=gv
 " Map Alt-Shift-Up to copy the current line up
 noremap <A-S-Up> :t-1<CR>
 " inoremap <A-S-Up> <Esc>:t-1<CR>gi
-vnoremap <A-S-Up> :t'<-2<CR>gv
+vnoremap <A-S-Up> :t'<-1<CR>'[V']
 
 " Map Alt-Shift-Down to copy the current line down
 noremap <A-S-Down> :t.<CR>
 " inoremap <A-S-Down> <Esc>:t.<CR>gi
-vnoremap <A-S-Down> :t'>+1<CR>gv
+vnoremap <A-S-Down> :t'><CR>'[V']
 
 augroup markdownHighlight
     autocmd!
