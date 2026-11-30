@@ -98,6 +98,7 @@ highlight CursorLine   cterm=NONE gui=NONE
 " Dark VS Code look for gvim: black frame, no menu/toolbar/scrollbars
 if has("gui_running")
     set background=dark
+    set linespace=4
     set guioptions-=m guioptions-=T guioptions-=r guioptions-=R
     set guioptions-=l guioptions-=L guioptions-=e
     highlight Normal       guifg=#d4d4d4 guibg=#1e1e1e
