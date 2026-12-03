@@ -92,6 +92,8 @@ export PATH="$PATH:$HOME/spark"
 export QES_HOST=localhost
 export QES_PORT=9200
 
+export COLORTERM=truecolor
+
 # Some colour codes
 export cdef="\x1b[39m" # default colour
 export cbla="\x1b[30m"
@@ -370,12 +372,6 @@ echo
 
 # Refresh misc notes web page
 n -m > $HOME/mjnurse/mjnurse-website/notes/miscellaneous_notes.md
-
-# Check if website been built today, if not build it
-build-website -d
-
-# Check for website changes
-check-for-website-updates
 
 # Check local repos
 clr
