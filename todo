@@ -71,6 +71,12 @@ def dbOpen(name):
                   (name TEXT PRIMARY KEY,
                    description TEXT,
                    created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+   cur.execute('''CREATE TABLE IF NOT EXISTS subtask
+                  (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   parent INTEGER NOT NULL,
+                   details TEXT,
+                   done TEXT DEFAULT "n",
+                   upd TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
    # Ensure due column exists
    cols = [row[1] for row in cur.execute('PRAGMA table_info(todo)').fetchall()]
    if 'due' not in cols:
@@ -163,7 +169,9 @@ def list(option = '', noClear = False):
    res = dbRunSQL(conn, 'SELECT pos / 10, grp, details, ' +
                         '       strftime("%m/%d %H:%M", upd) AS upd, ' +
                         '       cast(julianday("now") - julianday(upd) AS integer) AS age, ' +
-                        '       due ' +
+                        '       due, ' +
+                        '       (SELECT COUNT(*) FROM subtask s WHERE s.parent = todo.rowid), ' +
+                        '       (SELECT COUNT(*) FROM subtask s WHERE s.parent = todo.rowid AND s.done = "y") ' +
                         'FROM todo ' +
                         'WHERE done = "n" ' +
                         'ORDER BY pos')
@@ -199,8 +207,11 @@ def list(option = '', noClear = False):
             dueStr = color(FGYELLOW, f'@{fmtDue(due)} ')
          if isOverdue(due):
             overdue = color(FGRED, BRIGHT + '* ' + RESET)
+         subStr = ''
+         if r[6]:
+            subStr = color(FGGREEN, f'[{r[7]}/{r[6]}] ')
          str += overdue + color(FGGREEN, f'{r[0]:2} - ') + grp + \
-                color(FGWHITE, f'{r[2]} ') + \
+                color(FGWHITE, f'{r[2]} ') + subStr + \
                 dueStr + color(FGCYAN, f'({r[3]})') + '\n'
 
    conn.close()
@@ -529,6 +540,135 @@ def setDue(param = ''):
    conn.close()
    list()
 
+def getTask(num):
+   """Return (rowid, details) of open task number num, or None (prints error)."""
+   if not isInt(num):
+      return None
+   conn = dbOpen(DBFILE)
+   res = dbRunSQL(conn, 'SELECT rowid, details FROM todo WHERE pos = ? AND done = "n"', (int(num) * 10,))
+   conn.close()
+   if not res:
+      print(color(FGRED, f'\nError: Task {num} not found.'))
+      return None
+   return res[0]
+
+def showSubtasks(num):
+   task = getTask(num)
+   if not task:
+      return
+   conn = dbOpen(DBFILE)
+   res = dbRunSQL(conn, 'SELECT details, done FROM subtask WHERE parent = ? ORDER BY id', (task[0],))
+   conn.close()
+   str = color(FGMAGENTA, f'\nTask {int(num)}: ') + color(FGWHITE, task[1]) + '\n\n'
+   if res:
+      for i, r in enumerate(res, 1):
+         if r[1] == 'y':
+            str += color(DIM, f'  {int(num)}.{i} - [x] {r[0]}\n')
+         else:
+            str += color(FGGREEN, f'  {int(num)}.{i} - ') + color(FGWHITE, f'[ ] {r[0]}\n')
+   else:
+      str += color(FGWHITE, '  No subtasks\n')
+   print(str)
+
+def addSubtask(param = ''):
+   parts = param.split(None, 1)
+   num = parts[0] if parts else input('\nNumber of task to add subtask to > ').strip()
+   details = parts[1].strip() if len(parts) > 1 else ''
+   task = getTask(num)
+   if not task:
+      return
+   if details == '':
+      details = input('Subtask details > ').strip()
+   if details == '':
+      return
+   conn = dbOpen(DBFILE)
+   dbRunSQL(conn, 'INSERT INTO subtask (parent, details) VALUES (?, ?)', (task[0], details))
+   conn.close()
+   showSubtasks(num)
+
+def parseSubRef(param, prompt):
+   """Parse '<task>.<sub>' or '<task> <sub>' -> (num, sub) strings, prompting if missing."""
+   parts = param.replace('.', ' ').split()
+   num = parts[0] if parts else input('\nNumber of task > ').strip()
+   sub = parts[1] if len(parts) > 1 else input(prompt).strip()
+   return num, sub
+
+def getSubtask(num, sub):
+   """Return (task, subtask id, details) or None (prints error)."""
+   task = getTask(num)
+   if not task or not isInt(sub):
+      return None
+   conn = dbOpen(DBFILE)
+   res = dbRunSQL(conn, 'SELECT id, details FROM subtask WHERE parent = ? ORDER BY id', (task[0],))
+   conn.close()
+   idx = int(sub)
+   if idx < 1 or idx > len(res):
+      print(color(FGRED, f'\nError: Subtask {num}.{sub} not found.'))
+      return None
+   return task, res[idx - 1][0], res[idx - 1][1]
+
+def doneSubtask(param = ''):
+   num, sub = parseSubRef(param, 'Number of subtask to mark done > ')
+   found = getSubtask(num, sub)
+   if not found:
+      return
+   conn = dbOpen(DBFILE)
+   dbRunSQL(conn, 'UPDATE subtask SET done = "y", upd = CURRENT_TIMESTAMP WHERE id = ?', (found[1],))
+   conn.close()
+   showSubtasks(num)
+
+def removeSubtask(param = ''):
+   num, sub = parseSubRef(param, 'Number of subtask to remove > ')
+   found = getSubtask(num, sub)
+   if not found:
+      return
+   conn = dbOpen(DBFILE)
+   dbRunSQL(conn, 'DELETE FROM subtask WHERE id = ?', (found[1],))
+   conn.close()
+   showSubtasks(num)
+
+def promoteSubtask(param = ''):
+   num, sub = parseSubRef(param, 'Number of subtask to promote > ')
+   found = getSubtask(num, sub)
+   if not found:
+      return
+   conn = dbOpen(DBFILE)
+   dbRunSQL(conn, 'INSERT INTO todo (pos, details, done, upd, grp, due) ' +
+                  'SELECT MAX(pos) + 10, ?, "n", CURRENT_TIMESTAMP, "", NULL FROM todo', (found[2],))
+   dbRunSQL(conn, 'DELETE FROM subtask WHERE id = ?', (found[1],))
+   conn.close()
+   renum()
+   list()
+
+def moveToSubtask(param = ''):
+   parts = param.split()
+   num = parts[0] if parts else input('\nNumber of task to make a subtask > ').strip()
+   target = parts[1] if len(parts) > 1 else input('Number of task to move it under > ').strip()
+   task = getTask(num)
+   if not task:
+      return
+   parent = getTask(target)
+   if not parent:
+      return
+   if task[0] == parent[0]:
+      print(color(FGRED, '\nError: A task cannot be a subtask of itself.'))
+      return
+   conn = dbOpen(DBFILE)
+   cnt = dbRunSQL(conn, 'SELECT COUNT(*) FROM subtask WHERE parent = ?', (task[0],))[0][0]
+   if cnt > 0:
+      print(color(FGRED, f'\nError: Task {num} has subtasks - subtasks cannot be nested.'))
+      conn.close()
+      return
+   dbRunSQL(conn, 'INSERT INTO subtask (parent, details) VALUES (?, ?)', (parent[0], task[1]))
+   dbRunSQL(conn, 'DELETE FROM todo WHERE rowid = ?', (task[0],))
+   conn.close()
+   renum()
+   # Task numbers may have shifted - find the parent's new number
+   conn = dbOpen(DBFILE)
+   res = dbRunSQL(conn, 'SELECT pos / 10 FROM todo WHERE rowid = ?', (parent[0],))
+   conn.close()
+   showSubtasks(res[0][0])
+
 def dme():
    conn = dbOpen(DBFILE)
    dbRunSQL(conn, 'DELETE FROM todo WHERE details LIKE "%dme%"')
@@ -548,6 +688,12 @@ def help():
    print('g  [<task num> <group>] - Add/change group for task')
    print('l  [d]                  - List tasks (d - done tasks)')
    print('lg [<group>]            - List all groups, or tasks in specified group')
+   print('<task num>              - Show subtasks of task')
+   print('s  <task num> <details> - Add subtask (no due date or group)')
+   print('sd <task>.<sub>        - Mark subtask as done (eg: sd 3.1)')
+   print('sr <task>.<sub>        - Remove subtask')
+   print('p  <task>.<sub>        - Promote subtask to a task')
+   print('m  <task num> <parent> - Move task to be a subtask of another task')
    print('t  [<task num>]         - Move task to top of list')
    print('q                       - Quit')
 
@@ -626,10 +772,22 @@ if __name__ == "__main__":
          if ttl_seconds is not None:
             signal.alarm(ttl_seconds)
 
-         option = entry[0:2] if len(entry) >= 2 and entry[0:2] in ['lg', 'ag', 'eg', 'dd'] else entry[0:1]
-         param = entry[2:].strip() if option in ['lg', 'ag', 'eg', 'dd'] else entry[1:].strip()
-         if option == 'a':
+         option = entry[0:2] if len(entry) >= 2 and entry[0:2] in ['lg', 'ag', 'eg', 'dd', 'sd', 'sr'] else entry[0:1]
+         param = entry[2:].strip() if option in ['lg', 'ag', 'eg', 'dd', 'sd', 'sr'] else entry[1:].strip()
+         if entry.strip().isdigit():
+            showSubtasks(entry.strip())
+         elif option == 'a':
             add(param)
+         elif option == 's':
+            addSubtask(param)
+         elif option == 'sd':
+            doneSubtask(param)
+         elif option == 'sr':
+            removeSubtask(param)
+         elif option == 'p':
+            promoteSubtask(param)
+         elif option == 'm':
+            moveToSubtask(param)
          elif option == 'ag':
             addNewGroup(param)
          elif option == 'b':

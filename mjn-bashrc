@@ -121,7 +121,42 @@ done
 
 lld() {
     # func: lld: List directories only
-    ls -ld ${*:-*} | sed '/^[^d]/d; s/^[^ ]*  *[0-9]*  *[^ ]*  *[^ ]*  *[^ ]*  *[^ ]*  *[^ ]*  *[^ ]*  *//'
+    # ls -ld --color ${*:-*} | sed '/^[^d]/d; s/ \+[0-9]\+ / /;'
+    sort_cmd="cat"
+    case $1 in
+        -s)
+            shift
+            sort_cmd=" sort -k5,5h"
+            ;;
+        -d)
+            shift
+            sort_cmd=" sort -k3"
+            ;;
+        -h|--help)
+            echo "Usage: lld [-s|-d] [directories...]"
+            echo "       -s: sort by size"
+            echo "       -d: sort by date"
+            return 1
+            ;;
+    esac
+    if [[ $# -eq 0 ]]; then
+        set -- *
+    fi
+    for d in "$@"; do
+        if [[ ! -d $d ]]; then
+            continue
+        fi
+        size=$(du -sh "$d" | cut -f1)
+        case $size in
+            *K) size_col=$clgre ;;
+            *M) size_col=$cyel ;;
+            *G) size_col=$cred ;;
+            *) size_col=$cdef ;;
+        esac
+        datetime=$(stat -c '%y' "$d" | cut -c1-10)
+        printf "%-10s  ${clmag}%-16s${clcya} %-10s${size_col} %-8s ${cdef}%s\n" \
+            "$(stat -c '%A' "$d")" "$(stat -c '%U:%G' "$d")" "$datetime" "$size" "$d"
+    done | $sort_cmd
 }
 
 lmr() {
