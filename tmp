@@ -1,0 +1,3 @@
+while getopts "abc:d:e:" opt; do
+    echo $opt - $OPTARG
+done
