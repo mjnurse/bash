@@ -147,6 +147,11 @@ llm() {
         echo "                              (no args = everything in cwd, incl. dotfiles)"
         return 1
     fi
+
+    lastarg="${@: -1}"
+    if [[ -d "$lastarg" ]]; then
+        set -- "${@:1:$#-1}" "${lastarg%/}"/*
+    fi
     local -a lsargs
     local skip
     if (( $# )); then
@@ -154,6 +159,8 @@ llm() {
     else
         lsargs=(-a);         skip=2     # skip the "total" line
     fi
+
+    echo ARGS: $*
 
     paste -d' ' <(ls -lh --color=always "${lsargs[@]}" | tail -n +"$skip") \
                 <(ls -1 "${lsargs[@]}" | while IFS= read -r f; do
@@ -188,7 +195,8 @@ llm() {
         s/^ *//
         s/ *$//
         s/.*/$cgra(&)$cdef/
-    ")
+        s/\/\//\//
+    ") 
 }
 
 trash() {
