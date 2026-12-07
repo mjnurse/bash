@@ -195,8 +195,6 @@ llm() {
         lsargs=(-a);         skip=2     # skip the "total" line
     fi
 
-    echo ARGS: $*
-
     paste -d' ' <(ls -lh --color=always "${lsargs[@]}" | tail -n +"$skip") \
                 <(ls -1 "${lsargs[@]}" | while IFS= read -r f; do
                       t=$(file -b -- "$f")

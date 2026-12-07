@@ -165,6 +165,12 @@ augroup markdownHighlight
     autocmd BufRead,BufNewFile *.md call MarkdownHighlight()
 augroup END
 
+" Restore last cursor position when reopening a file
+autocmd BufReadPost *
+    \ if line("'\"") > 0 && line("'\"") <= line("$") |
+    \   exe "normal! g`\"" |
+    \ endif
+
 
 function! MarkdownHighlight()
     syntax match heading /^##* .*$/ contains=@Spell

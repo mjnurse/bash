@@ -69,11 +69,14 @@ while [[ "$1" != "" ]]; do
         -f|--force)
             force_yn=y
             ;;
-        ?*)
+        -*)
             cecho lred "Unknown option: $1"
             echo "$usage"
             echo "$try"
             exit 1
+            ;;
+        *)
+            break
             ;;
     esac
     shift
@@ -324,7 +327,7 @@ if [[ "$push_yn" == "n" ]]; then
 fi
 
 for d in "${repos[@]}"; do
-    if [[ -d "$d" ]]; then
+    if [[ -d "$d" && "$d" == *"$1"* ]]; then
         cd "$d" || continue
         echo "Checking repository: $d"
         if ! git fetch --quiet; then

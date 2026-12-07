@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-
-# Example Bash Script - Improved Version
-# This is a template for well-structured bash scripts with proper error handling
-
 help_text="
 NAME
     bash-func - A descriptive name for this script
@@ -11,14 +7,8 @@ USAGE
     bash-func [options] <parameters>
 
 OPTIONS
-    -x
-        Description of what -x does
-
-    -h|--help
-        Show help text.
-
-    -v|--verbose
-        Enable verbose output
+    -h, --help
+        Show help text and exit.
 
 DESCRIPTION
     This script demonstrates best practices for bash scripting including
@@ -28,94 +18,73 @@ AUTHOR
     mjnurse.github.io - 2026
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
+help_line="Example bash script"
+web_desc_line="Example bash script"
+
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
 # Terminal Colours
 cdef="\x1b[39m" # default colour
 cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
 cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
 clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
 
-# Function to print colored output
-function cecho {
-    if [[ "$1" == "-u" ]]; then ul=true; shift; else ul=false; fi
-    color=c$1; shift
-    echo -e "${!color}$*${cdef}"
-    if $ul; then echo -e "${!color}${*//?/-}${cdef}"; fi
-}
-
-# Function to print error messages
-function error() {
-    cecho red "Error: $*" >&2
-}
-
-# Function to print usage information
-function usage() {
-    echo "$help_text"
-}
-
-# Function to print verbose output
-function verbose() {
-    if [[ "$verbose" == true ]]; then
-        echo -e "${clblu}VERBOSE:${cdef} $*" >&2
-    fi
-}
-
-# Initialize variables
-verbose=false
-
-# Set options for the script
-set -euo pipefail # Treat unset variables as an error, fail on pipe errors
-
 # Create temporary file with cleanup
 tmpfile=$(mktemp)
 trap 'rm -f "$tmpfile"' EXIT
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
         -h|--help)
-            usage
+            echo -e "$help_text"
             exit 0
             ;;
-        -v|--verbose)
-            verbose=true
-            shift
-            ;;
-        -x)
-            # Handle the -x option here
-            verbose "Processing -x option"
-            shift
-            ;;
-        --)
-            shift
-            break
-            ;;
-        -*)
-            error "Unknown option: $1"
-            echo "Try ${0##*/} -h for more information" >&2
+        -*|--*)
+            echo "Unknown option: $1"
+            usage
             exit 1
             ;;
         *)
-            # Handle positional arguments
-            verbose "Processing argument: $1"
-            shift
+            break
             ;;
     esac
 done
 
 # Validate required arguments
 if [[ $# -eq 0 ]]; then
-    error "No arguments provided."
-    echo "Try ${0##*/} -h for more information" >&2
+    echo "No arguments provided."
+    usage
     exit 1
 fi
 
-# Main script logic would go here
-verbose "Script execution started with $# arguments"
-
-# Example of processing the remaining arguments
-for arg in "$@"; do
-    verbose "Processing argument: $arg"
-    # Add your actual script logic here
-done
-
-cecho green "Script completed successfully"
