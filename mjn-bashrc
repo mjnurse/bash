@@ -55,6 +55,10 @@ case "$(uname -s)" in
         fi
         sudo sed -i "/#/d;/8.8.8.8/d" /etc/resolv.conf
         sudo sed -i "1inameserver 8.8.8.8" /etc/resolv.conf
+
+        markdown-toclipboard() {
+            pandoc -f gfm -t html "$1" | powershell.exe -NoProfile -Command '[Console]::InputEncoding=[Text.Encoding]::UTF8; $h = $input | Out-String; Set-Clipboard -AsHtml $h'
+        }
         ;;
     Darwin)
         export OS=Mac
@@ -208,6 +212,7 @@ llm() {
         s/Bourne-Again shell script/Bash/
         s/magic.*fragment.*/magic fragment\.\.\./
         s/escape sequences//
+        s/document version *//
         s/(.*BOM)//
         s/CR.*LF.*line.*terminators.*with.*escape.*sequences//
         s/Microsoft/MS/
