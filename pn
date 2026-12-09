@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 help_text="
 usage: <<FILENAME>> [options] <filename>
--h : This help text.
+-h : Help text.
 "
 
 help_line="tbc"
@@ -31,7 +31,7 @@ while [[ $# -gt 0 ]]; do
             echo "Options:"
             echo "  -e, --edit    Edit the client's notes file"
             echo "  -l, --list    List the first 30 lines of the client's notes file"
-            echo "  -h, --help    Show this help message"
+            echo "  -h, --help    Show help message"
             echo "Example: pn client_name 'This is a note.'"
             exit
             ;;

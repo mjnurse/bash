@@ -130,6 +130,17 @@ sqlite: REPLACE(PRINTF('%100c', ' '), ' ', 'X') # Generate a string of 100 X's
 tar: tar -cvzf filename sourcedir # Create tarball
 tar: tar -xvzf <filename> # Extract zipped tarball
 
+tmux: Ctrl+b then % or " # Split the current pane side-by-side (%) or top-and-bottom (").
+tmux: Ctrl+b then Arrow key (or o) # Move focus between panes.
+tmux: Ctrl+b then [ # Enter scroll/copy mode to scroll back through terminal output
+tmux: Ctrl+b then c # Create a new window (like a tab).
+tmux: Ctrl+b then d # Detach from the session
+tmux: Ctrl+b then n/p (or 0–9) # Switch to the next/prev window, or directly to window number.
+tmux: Ctrl+b then z # Toggle zoom (temporarily expand to full screen)
+tmux: tmux attach -t <name> (or just tmux a) # Reattach to a running session.
+tmux: tmux ls # List all running sessions.
+tmux: tmux new -s <name> # Start a new named session.
+
 tr: tr A-Z a-z # lowercase
 tr: tr a-z A-Z # uppercase
 
