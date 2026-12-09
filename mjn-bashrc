@@ -212,18 +212,24 @@ llm() {
         s/Bourne-Again shell script/Bash/
         s/magic.*fragment.*/magic fragment\.\.\./
         s/escape sequences//
-        s/document version *//
+        s/document.*version//
+        s/JPEG.* \([0-9][0-9]*x[0-9][0-9]*\).*/JPEG \1/
+        s/PNG.* \([0-9][0-9]*\) x \([0-9][0-9]*\).*/PNG \1x\2/
+        s/PDF.* \([0-9]\+\) page.*/PDF \1 pages/
+        s/Unicode.*UTF-8//
         s/(.*BOM)//
         s/CR.*LF.*line.*terminators.*with.*escape.*sequences//
         s/Microsoft/MS/
         s/New Line/NL/
         s/SQLite.*/SQLite/
+        s/symbolic link.*/symbolic link/
         s/Vim swap file.*/Vim swap file/
         s/Zip.*/Zip/
         s/^dir.*y$/dir/
         s/certificate/cert/
         s/data//
         s/executable//g
+        s/document//
         s/script//
         s/text//g
         s/with CRLF line terminators/CRLF/
@@ -235,7 +241,7 @@ llm() {
         s/ *$//
         s/.*/$cgra(&)$cdef/
         s/\/\//\//
-    ") 
+    ") | sed "s/^d/1d/; s/^l/2l/; s/^-/3-/; /m\.\.*\x1b/d" | sort -k1,1 -k9,9 | sed "s/^.//"
 }
 
 trash() {
