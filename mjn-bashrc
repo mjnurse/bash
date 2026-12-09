@@ -420,8 +420,8 @@ beep() {
 [[ $OS == "Mac" ]] && defaults write -g com.apple.sound.beep.volume -float 0
 
 # Backup important files
-backup -f -d toto-db $HOME/.todo.db
-backup -f -d bin $HOME/bin/*
+[[ $OS == "WSL" ]] && backup -f -d toto-db $HOME/.todo.db
+[[ $OS == "WSL" ]] && backup -f -d bin $HOME/bin/*
 echo
 
 # Refresh misc notes web page

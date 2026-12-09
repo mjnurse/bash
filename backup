@@ -7,16 +7,19 @@ USAGE
     backup [options] <backup_name> <file_or_directory> [<file_or_directory> ...]
 
 OPTIONS
-    -h|--help
-        Show help text.
-    
+    -d|--dotfiles
+        Include dotfiles in the backup.
+
     -f|--force
         Force the backup without prompting.
+
+    -h|--help
+        Show this help text and exit.
 
 DESCRIPTION
     Creates a zip archive with the format <backup_name>_YYMMDD.zip containing
     the specified files and directories, then copies it to \$BACKUP_DIR.
-  
+
     Requires the BACKUP_DIR environment variable to be set.
 
     If no parameters are passed in, then the contents of the \$BACKUP_DIR are
@@ -27,110 +30,161 @@ DESCRIPTION
     used but must be passed inside quotes.
 
 AUTHOR
-    Martin N 2025  
+    Martin N 2025
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Create a dated zip archive of files and directories"
 web_desc_line="Creates dated zip backups and copies them to BACKUP_DIR"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "
-" | sed "s/  */ /g")
-
-# Terminal Colours
-cdef="\e[39m" # default colour
-cbla="\e[30m"; cgra="\e[90m"; clgra="\e[37m"; cwhi="\e[97m"
-cred="\e[31m"; cgre="\e[32m"; cyel="\e[33m"; cblu="\e[34m"; cmag="\e[35m"; ccya="\e[36m";
-clred="\e[91m"; clgre="\e[92m"; clyel="\e[93m"; clblu="\e[94m"; clmag="\e[95m"; clcya="\e[96m"
-
-function cecho {
-    color=c$1; shift
-    echo -e "${!color}$*${cdef}"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
 }
 
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+# Terminal Colours
+cdef="\x1b[39m" # default colour
+cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
+cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
+clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Defaults
 FORCE_YN=n
 DOTFILES_YN=n
 
-while [[ "$1" != "" ]]; do
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
     case $1 in
-        -d|--dotfiles)
+        -d|--dotfiles) # arg: Include dotfiles in the backup.
             DOTFILES_YN=y
+            shift
             ;;
-        -h|--help)
-            echo "$help_text"
-            exit
-            ;;
-        -f|--force)
+        -f|--force) # arg: Force the backup without prompting.
             FORCE_YN=y
-            ;;    
-        ?*)
+            shift
+            ;;
+        -h|--help) # arg: Show help text.
+            echo -e "$help_text"
+            exit 0
+            ;;
+        -*|--*)
+            echo "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+        *)
             break
             ;;
     esac
-    shift
 done
 
 # Ensure BACKUP_DIR is set
-if [ -z "$BACKUP_DIR" ]; then
-    echo "Error: BACKUP_DIR environment variable is not set."
+if [[ -z ${BACKUP_DIR:-} ]]; then
+    echo -e "${cred}Error: BACKUP_DIR environment variable is not set.${cdef}"
     exit 1
 fi
 
-if [ $# = 0 ]; then
-    cecho lcya "BACKUP_DIR Contents:"
+if [[ $# -eq 0 ]]; then
+    # No parameters: show the contents of BACKUP_DIR
+    if [[ ! -d "$BACKUP_DIR" ]]; then
+        echo -e "${cred}BACKUP_DIR does not exist: $BACKUP_DIR${cdef}"
+        exit 1
+    fi
     cd "$BACKUP_DIR"
+    echo -e "${clcya}BACKUP_DIR Contents:${cdef}"
     ls -ltrh
-    cecho lcya "Size of BACKUP_DIR:"
+    echo -e "${clcya}Size of BACKUP_DIR:${cdef}"
     du -h -d0 .
-    exit 
+    exit 0
 fi
 
-if [ $# = 1 ]; then
-    cecho lcya "Looking for $1 in BACKUP_DIR:"
+if [[ $# -eq 1 ]]; then
+    # Single parameter: look for matching backups in BACKUP_DIR
+    if [[ ! -d "$BACKUP_DIR" ]]; then
+        echo -e "${cred}BACKUP_DIR does not exist: $BACKUP_DIR${cdef}"
+        exit 1
+    fi
+    echo -e "${clcya}Looking for $1 in BACKUP_DIR:${cdef}"
     cd "$BACKUP_DIR"
-    ls -ltrh $1*.zip | grep --color -i " $1" 
-    exit
+    ls -ltrh "$1"*.zip 2>/dev/null | grep --color -i " $1" || {
+        echo -e "${cred}No backups found matching: $1${cdef}"
+        exit 1
+    }
+    exit 0
 fi
 
+# Create mode
 NAME=$1
 shift
+
+# Validate the files/directories to back up exist
+for f in "$@"; do
+    if [[ ! -e "$f" ]]; then
+        echo -e "${cred}File not found: $f${cdef}"
+        exit 1
+    fi
+done
+
 DATE=$(date +%y%m%d)
 ZIPFILE="${NAME}_${DATE}.zip"
 
 # Ensure BACKUP_DIR exists
 if [[ ! -d "$BACKUP_DIR" ]]; then
     mkdir -p "$BACKUP_DIR"
-
 fi
 
 if [[ $DOTFILES_YN == y ]]; then
-    files="$(ls $* 2>/dev/null)"
+    files="$(ls "$@" 2>/dev/null || true)"
 else
-    files="$(ls --ignore=__pycache__ --ignore=venv --ignore=.git $* 2>/dev/null)"
+    files="$(ls --ignore=__pycache__ --ignore=venv --ignore=.git "$@" 2>/dev/null || true)"
 fi
 
 if [[ -z "$files" ]]; then
-    cecho red "Error: No files found to backup."
+    echo -e "${cred}Error: No files found to backup.${cdef}"
     exit 1
 fi
 
 # Confirm request
 if [[ $FORCE_YN == n ]]; then
     if [[ -f "$BACKUP_DIR/$ZIPFILE" ]]; then
-        read -p "Backup dated today already exists, overwrite [yN]: " CONFIRM
+        read -rp "Backup dated today already exists, overwrite [yN]: " CONFIRM || CONFIRM=""
         if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
             echo "Backup cancelled."
             exit 0
         fi
     fi
     echo
-    cecho lgre "Creating backup: ${clcya}$ZIPFILE"
+    echo -e "${clgre}Creating backup: ${clcya}${ZIPFILE}${cdef}"
     echo
-    cecho lgre "Including files/directories:"
+    echo -e "${clgre}Including files/directories:${cdef}"
     echo "$files"
-    printf "${clgre}Proceed? [yN]: ${cdef}"
-    read -r CONFIRM
+    read -rp "${clgre}Proceed? [yN]: ${cdef}" CONFIRM || CONFIRM=""
     if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
         echo "Backup cancelled."
         exit 0
