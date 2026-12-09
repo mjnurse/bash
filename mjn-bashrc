@@ -55,6 +55,10 @@ case "$(uname -s)" in
         fi
         sudo sed -i "/#/d;/8.8.8.8/d" /etc/resolv.conf
         sudo sed -i "1inameserver 8.8.8.8" /etc/resolv.conf
+
+        markdown-toclipboard() {
+            pandoc -f gfm -t html "$1" | powershell.exe -NoProfile -Command '[Console]::InputEncoding=[Text.Encoding]::UTF8; $h = $input | Out-String; Set-Clipboard -AsHtml $h'
+        }
         ;;
     Darwin)
         export OS=Mac
@@ -155,8 +159,9 @@ lld() {
             *) size_col=$cdef ;;
         esac
         datetime=$(stat -c '%y' "$d" | cut -c1-10)
-        printf "%-10s  ${clmag}%-16s${clcya} %-10s${size_col} %-8s ${cdef}%s\n" \
-            "$(stat -c '%A' "$d")" "$(stat -c '%U:%G' "$d")" "$datetime" "$size" "$d"
+        count=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
+        printf "%-10s  ${clmag}%-16s${clcya} %-10s${size_col} %-8s ${cdef}%6s %s\n" \
+            "$(stat -c '%A' "$d")" "$(stat -c '%U:%G' "$d")" "$datetime" "$size" "$count" "$d"
     done | $sort_cmd
 }
 
@@ -208,6 +213,7 @@ llm() {
         s/Bourne-Again shell script/Bash/
         s/magic.*fragment.*/magic fragment\.\.\./
         s/escape sequences//
+        s/document version *//
         s/(.*BOM)//
         s/CR.*LF.*line.*terminators.*with.*escape.*sequences//
         s/Microsoft/MS/

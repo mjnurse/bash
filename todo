@@ -412,6 +412,9 @@ def addGroup(param = ''):
 def done(num = ''):
    if num == '':
       num = input('\nNumber of task to mark done > ')
+   if '.' in num:
+      doneSubtask(num)
+      return
    if isInt(num):
       conn = dbOpen(DBFILE)
       dbRunSQL(conn, 'UPDATE todo SET done = "y", upd = CURRENT_TIMESTAMP, pos = 0 ' +
