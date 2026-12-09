@@ -165,6 +165,11 @@ augroup markdownHighlight
     autocmd BufRead,BufNewFile *.md call MarkdownHighlight()
 augroup END
 
+augroup notesHighlight
+    autocmd!
+    autocmd BufRead,BufNewFile *.notes call NotesHighlight()
+augroup END
+
 " Restore last cursor position when reopening a file
 autocmd BufReadPost *
     \ if line("'\"") > 0 && line("'\"") <= line("$") |
@@ -185,6 +190,16 @@ function! MarkdownHighlight()
     highlight done ctermfg=grey guifg=#d3d3d3
     syntax match uscore /_/ 
     highlight uscore ctermbg=black guifg=#000000
+endfunction
+
+function! NotesHighlight()
+    syntax clear
+    syntax match notesTopic /^\w\+:/
+    syntax match notesComment /# .*$/ contains=@Spell,notesPrivate
+    syntax match notesPrivate /\[P\]/
+    highlight notesTopic   ctermfg=cyan    guifg=cyan
+    highlight notesComment ctermfg=magenta guifg=magenta
+    highlight notesPrivate ctermfg=green   guifg=green
 endfunction
 
 function! FormatMd()

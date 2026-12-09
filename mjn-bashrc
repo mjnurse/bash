@@ -69,6 +69,7 @@ case "$(uname -s)" in
         alias sed="gsed"
         alias code="vi"
         alias python="python3"
+        alias dc="$HOME/mjnurse/cli-builder/dc"
 
         # Prompt: user@host:directory [repo:branch ↑ahead ↓behind *] $
         # PS1='\u@\h:\w\[$(git_prompt_info)\]\$ '

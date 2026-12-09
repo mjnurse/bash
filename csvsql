@@ -11,7 +11,7 @@ OPTIONS
         Specify the database file to use with sqlite3. If not provided, an in-memory database is used.
 
     -h, --help
-        Show this help message and exit
+        Show help message and exit
 
     -f, --file
         Specify a file containing a SQL query to run over the csv file.

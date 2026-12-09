@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 help_text="
 NAME
-    pack - Compresses and converts files base64 to copy / paste into a command line session. 
+    pack - Compresses and converts files base64 to copy / paste into a command line session.
 
 USAGE
     pack [options] <filename(s)>
@@ -11,10 +11,10 @@ OPTIONS
         Overwrite existing pack if one already exists.
 
     -h|--help
-        Show help text.
+        Show help text and exit.
 
     -n|--name <name>
-        Specify a name from the pack file.
+        Specify a name for the pack file.
 
     -s|--silent
         Suppress terminal output.
@@ -24,85 +24,170 @@ DESCRIPTION
     line session with commands to convert these back to the original file.  The output is also
     written to a file, the name of which can be specified using the -n option.  If no name is
     specified, for a single file the output is written to '<filename>.pack', for multiple files
-    the output is written to 'multi.pack'.
+    the output is written to 'multi.pack'.  Decoded files are made executable only if the source
+    file was executable.
 
 AUTHOR
-    mjnurse.github.io - 2020
+    mjnurse.github.io - 2026
 "
+
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Compresses and converts files base64 to copy and paste into a command line session"
 web_desc_line="Compresses and converts files base64 to copy and paste into a command line session"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-line="-------------------------------------------------"; line="# $line$line"
-silent_yn=n
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+# Terminal Colours
+cdef="\x1b[39m" # default colour
+cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
+cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
+clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Defaults
 force_yn=n
+silent_yn=n
+pack_name=""
 
-if [[ "$1" == "" ]]; then
-    echo "${usage}"
-    echo "${try}"
-    exit 1
-fi
-
-while [[ "$1" != "" ]]; do
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
     case $1 in
         -f|--force) # arg: Overwrite existing pack if one already exists.
             force_yn=y
+            shift
             ;;
         -h|--help) # arg: Show help text.
-            echo "$help_text"
-            exit
+            echo -e "$help_text"
+            exit 0
             ;;
-        -n|--name) # arg: <name> Specify a name from the pack file.
+        -n|--name) # arg: <name> Specify a name for the pack file.
             shift
+            if [[ $# -eq 0 ]]; then
+                echo "Option -n requires a name argument."
+                usage
+                exit 1
+            fi
             pack_name="$1"
+            shift
             ;;
         -s|--silent) # arg: Suppress terminal output.
             silent_yn=y
+            shift
             ;;
-        ?*)
+        -*|--*)
+            echo "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+        *)
             break
             ;;
     esac
-    shift
 done
 
-if [[ $# == 1 ]]; then
-    pack_name="${pack_name:-${1}}.pack"
-else
-    pack_name="${pack_name:-multi}.pack"
+# Validate required arguments
+if [[ $# -eq 0 ]]; then
+    echo "No arguments provided."
+    usage
+    exit 1
 fi
 
+# Validate input files
+for f in "$@"; do
+    if [[ ! -f "$f" ]]; then
+        echo -e "${cred}File not found: $f${cdef}"
+        exit 1
+    fi
+    if [[ ! -r "$f" ]]; then
+        echo -e "${cred}File not readable: $f${cdef}"
+        exit 1
+    fi
+done
+
+# Determine pack file name
+if [[ -n $pack_name ]]; then
+    pack_name="${pack_name}.pack"
+elif [[ $# -eq 1 ]]; then
+    pack_name="${1}.pack"
+else
+    pack_name="multi.pack"
+fi
+
+# The pack file must not be one of the input files
+for f in "$@"; do
+    if [[ "$f" == "$pack_name" ]]; then
+        echo -e "${cred}Output file '${pack_name}' is also an input file.${cdef}"
+        exit 1
+    fi
+done
+
 if [[ -f $pack_name && $force_yn == n ]]; then
-    read -r -p "File '${pack_name}' already exists.  Overwrite [yN]? " yn
+    read -r -p "File '${pack_name}' already exists.  Overwrite [yN]? " yn || yn=""
     if [[ "$(printf '%s' "$yn" | tr '[:upper:]' '[:lower:]')" != y ]]; then
-        exit
+        echo "Cancelled."
+        exit 0
     fi
 fi
 
-rm -f $pack_name
+rm -f "$pack_name"
 
-multi_yn=n
-if [[ $# != 1 ]]; then
-    echo "$line" >> $pack_name
-    files="$( echo " $* " | sed 's/ pack / /g; s/ [^ ]*\.pack / /g; s/^  *//; s/  *$//;')"
-    echo "${files// /, }" | fold -w 88 -s \
-        | sed "1s/^/# CONTENTS: /; 2,99s/^/#           /" >> $pack_name
-    multi_yn=y
+line="-------------------------------------------------"; line="# $line$line"
+
+if [[ $# -gt 1 ]]; then
+    # Multiple files: write a CONTENTS header
+    contents=""
+    for f in "$@"; do
+        contents+="${contents:+, }$f"
+    done
+    echo "$line" >> "$pack_name"
+    echo "$contents" | fold -w 88 -s \
+        | sed '1s/^/# CONTENTS: /; 2,$s/^/#           /' >> "$pack_name"
 fi
 
-for f in $*; do
-    if [[ "$f" != "pack" && ! "$f" =~ .*pack ]]; then
-        if [[ $multi_yn == y ]]; then
-            echo "${line}" >> $pack_name
-            echo "# FILE: $f " >> $pack_name
-            echo "${line}" >> $pack_name
-        fi
-        printf '%s\n' "$(gzip -n -f -9 < "$f" | base64 | tr -d '\n')" | sed "s/^/echo '/" \
-            | fold -w 100 >> "$pack_name"
-        echo "' | base64 -d | gunzip > $f; chmod u+x $f" >> "$pack_name"
+for f in "$@"; do
+    if [[ $# -gt 1 ]]; then
+        echo "$line" >> "$pack_name"
+        echo "# FILE: $f" >> "$pack_name"
+        echo "$line" >> "$pack_name"
+    fi
+    if ! b64="$(gzip -n -f -9 < "$f" | base64 | tr -d '\n')"; then
+        echo -e "${cred}Failed to compress: $f${cdef}"
+        exit 1
+    fi
+    printf '%s\n' "$b64" | sed "s/^/echo '/" | fold -w 100 >> "$pack_name"
+    qf=$(printf '%q' "$f") # shell-escape the filename for the generated script
+    if [[ -x "$f" ]]; then
+        echo "' | base64 -d | gunzip > $qf; chmod u+x $qf" >> "$pack_name"
+    else
+        echo "' | base64 -d | gunzip > $qf" >> "$pack_name"
     fi
 done
 
@@ -119,4 +204,3 @@ if [[ $silent_yn == n ]]; then
         echo "Clipboard tool (clip.exe / pbcopy) not found, not copied to clipboard"
     fi
 fi
-
