@@ -150,7 +150,6 @@ fi
 # Extract PID (second column in ps aux output)
 pid=$(awk '{print $2}' <<< "${processes[$index]}")
 
-echo "Killing process $pid: ${processes[$index]}"
 if kill -9 "$pid"; then
     echo -e "${clgre}Process killed successfully.${cdef}"
 else

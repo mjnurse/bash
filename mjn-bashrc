@@ -124,45 +124,54 @@ for f in $HOME/mjnurse/cli-builder/*.alias; do
     source "$f"
 done
 
-lld() {
-    # func: lld: List directories only
-    # ls -ld --color ${*:-*} | sed '/^[^d]/d; s/ \+[0-9]\+ / /;'
-    sort_cmd="cat"
-    case $1 in
-        -s)
-            shift
-            sort_cmd=" sort -k5,5h"
-            ;;
-        -d)
-            shift
-            sort_cmd=" sort -k3"
-            ;;
-        -h|--help)
-            echo "Usage: lld [-s|-d] [directories...]"
-            echo "       -s: sort by size"
-            echo "       -d: sort by date"
-            return 1
-            ;;
-    esac
-    if [[ $# -eq 0 ]]; then
-        set -- *
-    fi
+lld_sub() {
+    # emits one unsorted row per directory (so the tmp file grows incrementally)
+    local d size size_col datetime count
     for d in "$@"; do
-        if [[ ! -d $d ]]; then
-            continue
-        fi
+        [[ -d $d ]] || continue
         size=$(du -sh "$d" | cut -f1)
         case $size in
             *K) size_col=$clgre ;;
             *M) size_col=$cyel ;;
             *G) size_col=$cred ;;
-            *) size_col=$cdef ;;
+            *)  size_col=$cdef ;;
         esac
         datetime=$(stat -c '%y' "$d" | cut -c1-10)
         count=$(find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
         printf "%-10s  ${clmag}%-16s${clcya} %-10s${size_col} %-8s ${cdef}%6s %s\n" \
             "$(stat -c '%A' "$d")" "$(stat -c '%U:%G' "$d")" "$datetime" "$size" "$count" "$d"
-    done | $sort_cmd
+    done
+}
+
+lld() {
+    local tmp pid curr tot sort_cmd="sort -k8"
+    case $1 in
+        -s) shift; sort_cmd="sort -k5,5h" ;;
+        -d) shift; sort_cmd="sort -k3" ;;
+        -h|--help)
+            echo "Usage: lld [-s|-d] [directories...]"
+            echo "    -s: sort by size"
+            echo "    -d: sort by date"
+            return 1
+            ;;
+    esac
+    [[ $# -eq 0 ]] && set -- */
+    [[ "$*" == "*/" ]] && return
+    tot=$#
+    [[ $tot -eq 0 ]] && return 1
+
+    tmp=$(mktemp)
+    { lld_sub "$@" > "$tmp" 2>&1 & } 2>/dev/null
+    pid=$!
+    disown "$pid" 2>/dev/null
+    while kill -0 "$pid" 2>/dev/null; do
+        curr=$(wc -l < "$tmp")
+        printf '\rworking... %d/%d' "$curr" "$tot" >&2
+        sleep 0.2
+    done
+    printf '\r\033[K' >&2      # clear the progress line
+    $sort_cmd "$tmp"
+    rm -f "$tmp"
 }
 
 lmr() {
