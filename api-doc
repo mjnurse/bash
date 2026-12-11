@@ -11,6 +11,7 @@ Options:
     -r <response>     Response in the format 'CODE - Description|Action description|<optional response json>' (can be used multiple times)
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Generate API endpoint documentation in markdown format"
 web_desc_line="Generates API endpoint documentation in markdown format based on provided parameters, request JSON, and response details."
 
@@ -32,6 +33,8 @@ function usage() {
     echo "               [-j <request-json>] \\"
     echo "               [-r <response1>] [-r <response2>] ..."
 }
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 if [[ $# == 0 ]]; then
     usage
@@ -126,7 +129,7 @@ echo "$desc"
 echo
 echo "### Request"
 echo
-if [[ "$params" != "" ]]; then
+if [[ "${params[0]:-}" != "" ]]; then
     for p in "${params[@]}"; do
         echo "$p" | sed "s/|/:/; s/|/\` - /; s/^/- \`/"
         echo
@@ -134,25 +137,25 @@ if [[ "$params" != "" ]]; then
 fi
 if [[ "$request" != "" ]]; then
     echo "\`\`\`json"
-    echo "$request" | jq
+    echo "$request" | jq || true
     echo "\`\`\`"
     echo
 fi
 echo "### Response"
 echo
-if [[ "$responses" != "" ]]; then
+if [[ "${responses[0]:-}" != "" ]]; then
     for r in "${responses[@]}"; do
         echo "$r" | sed "s/|/\` - /; s/^/- \`/; s/|.*//"
         json="$(echo $r | sed 's/.*|//')"
         if [[ "${json:0:1}" == "{" ]]; then
-            echo "$json" | jq
+            echo "$json" | jq || true
         fi
         echo
     done
 fi
 echo "## Exceptions"
 echo
-if [[ "$params" != "" ]]; then
+if [[ "${params[0]:-}" != "" ]]; then
     for param in "${params[@]}"; do
         p="$(echo $param | sed 's/|.*//')"
         if [[ "$p" == "id" ]]; then

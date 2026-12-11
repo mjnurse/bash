@@ -92,7 +92,7 @@ export PATH="$PATH:$HOME/mjnurse/cli-builder"
 export PATH="$PATH:$HOME/mjnurse/shortcut-keys"
 export PATH="$PATH:$HOME/mjnurse/website-builder"
 export PATH="$PATH:$HOME/mjnurse/todo-done"
-export PATH="$PATH:$HOME/spark"
+export PATH="$PATH:$HOME/bin"
 
 export QES_HOST=localhost
 export QES_PORT=9200

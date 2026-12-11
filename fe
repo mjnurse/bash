@@ -26,6 +26,7 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Search for a file and edit"
 web_desc_line="Search for a file and edit"
 
@@ -35,29 +36,51 @@ cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
 cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
 clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
 
-function cecho {
-    if [[ "$1" == "-u" ]]; then ul=true; shift; else ul=false; fi
-    color=c$1; shift; echo -e "${!color}$*${cdef}"
-    if $ul; then echo -e "${!color}${*//?/-}${cdef}"; fi
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
 }
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="$(echo Usage: ${tmp%%OPTIONS*})"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
 run_grep=n
 fuzzy=n
 
-if [[ "$1" == "" ]]; then
-    echo "${usage}"
-    echo "${try}"
+if [[ "${1:-}" == "" ]]; then
+    usage
+    echo "Try ${0##*/} -h for more information"
     exit 1
 fi
 
-while [[ "$1" != "" ]]; do
-    case $1 in 
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
         -h|--help) # arg: Show help text.
             echo "$help_text"
-            exit
+            exit 0
             ;;
         -f|--fuzzy) # arg: Run a fuzzy search - adds wildcards before and after each word.
             fuzzy=y
@@ -66,10 +89,11 @@ while [[ "$1" != "" ]]; do
             run_grep=y
             ;;
         -p|--path) # arg: Edit first matching file in current PATH config
-            file="$(command -v $2)"
-            echo -e "${clmag}First instance on path: ${cdef}$file"
+            shift
+            file="$(command -v "${1:-}" 2>/dev/null || true)"
+            echo -e "${clmag}First instance on path: ${cdef}${file}"
             printf "${clcya}code/gVim/vi [Cgv]? ${cdef}"
-            read choice
+            read choice || choice=""
             if [[ "${choice,,}" == "v" ]]; then
                 vi "$file"
             elif [[ "${choice,,}" == "g" ]]; then
@@ -77,14 +101,14 @@ while [[ "$1" != "" ]]; do
             else
                 code "$file"
             fi
-            exit
+            exit 0
             ;;
         ?*)
             break
             ;;
-    esac 
+    esac
     shift
-done 
+done
 
 tmp=/tmp/e.tmp
 tmp2=/tmp/e.tmp2
@@ -93,7 +117,7 @@ name="${*}"
 
 # Try which
 
-which "$name" | realpath >> $tmp 2>/dev/null
+which "$name" | realpath >> $tmp 2>/dev/null || true
 
 if [[ $fuzzy == y ]]; then
     name="*${name// /*}*"
@@ -101,25 +125,25 @@ if [[ $fuzzy == y ]]; then
 fi
 
 if [[ $run_grep == y ]]; then
-  grep -ril "${name}" /c/MJN/drive/github/* >> $tmp
+  grep -ril "${name}" /c/MJN/drive/github/* >> $tmp || true
   echo "--------------------------------------------------------------------------------" >> $tmp
 fi
 
-for loc in . "$MJNWINROOT/MJN" "$MJNWINROOT/Documents" ~/mjnurse ~/bin; do
+for loc in . "${MJNWINROOT:-}/MJN" "${MJNWINROOT:-}/Documents" ~/mjnurse ~/bin; do
     echo "Searching $loc"
     find "$loc" -iname "$name" -type f \
         -not -path '*/.*' -not -name '.*' \
-        -exec realpath {} \; >> $tmp 2>/dev/null
+        -exec realpath {} \; >> $tmp 2>/dev/null || true
 done
 
 sort -u $tmp | sed "/mjnurse\.github\.io/d" > $tmp2
 mv -f $tmp2 $tmp
 
-let c=1
+c=1
 while read line; do
     if [[ ! $line =~ .*index.md && ! $line =~ ./node_modules/.* ]]; then
         echo $c - $line
-        let c=c+1
+        c=$((c+1))
     fi
 done < $tmp
 
@@ -128,7 +152,7 @@ if [[ $run_grep == n ]]; then
     echo "NOTE: No grep run.  Use -g to run a grep"
 fi
 echo
-read -p "Enter Number (# or c# - MS Code, v# - Vim): " n
+read -p "Enter Number (# or c# - MS Code, v# - Vim): " n || n=""
 
 editor="code"
 if [[ "${n:0:1}" == "v" ]]; then
@@ -138,10 +162,10 @@ elif [[ "${n:0:1}" == "c" ]]; then
     n="${n:1}"
 fi
 
-let c=1
+c=1
 while read line; do
     if [[ $c == $n ]]; then
         $editor "$line"
     fi
-    let c=c+1
+    c=$((c+1))
 done < $tmp

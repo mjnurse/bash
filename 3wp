@@ -69,20 +69,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-words="${MJNWINROOT:-}/MJN/words.txt"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+words="$script_dir/eff_large_wordlist.txt"
 
 if [[ ! -f "$words" ]]; then
     echo "Error: word file not found: $words" >&2
-    echo "Set MJNWINROOT to the directory containing MJN/words.txt" >&2
     exit 1
 fi
 
-num_words=$(cat "$words" | wc -l)
+num_words=$(wc -l < "$words")
 
-num=$(openssl rand -base64 4 | od -An -tu4 | awk '{print 1 + ($1 % '$num_words')}')
-word1=$(sed -n ${num}p "$words")
-num=$(openssl rand -base64 4 | od -An -tu4 | awk '{print 1 + ($1 % '$num_words')}')
-word2=$(sed -n ${num}p "$words")
-num=$(openssl rand -base64 4 | od -An -tu4 | awk '{print 1 + ($1 % '$num_words')}')
-word3=$(sed -n ${num}p "$words")
-echo ${word1}-${word2}-${word3}
+num=$(openssl rand -base64 4 | od -An -tu4 | awk -v n="$num_words" '{print 1 + ($1 % n)}')
+word1=$(awk -v line="$num" 'NR==line {print $NF; exit}' "$words")
+num=$(openssl rand -base64 4 | od -An -tu4 | awk -v n="$num_words" '{print 1 + ($1 % n)}')
+word2=$(awk -v line="$num" 'NR==line {print $NF; exit}' "$words")
+num=$(openssl rand -base64 4 | od -An -tu4 | awk -v n="$num_words" '{print 1 + ($1 % n)}')
+word3=$(awk -v line="$num" 'NR==line {print $NF; exit}' "$words")
+echo "${word1}-${word2}-${word3}"
