@@ -1,29 +1,83 @@
 #!/usr/bin/env bash
 help_text="
 NAME
-  3wp - Generates a random 3 word password
+    3wp - Generates a random 3 word password
 
 USAGE
-  3wp
+    3wp
+
+OPTIONS
+    -h, --help
+        Show help text and exit.
 
 DESCRIPTION
-  A script to generate a 3 word password.
+    A script to generate a 3 word password.
 
 AUTHOR
-  mjnurse.github.io - 2025
+    mjnurse.github.io - 2025
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Generates a random 3 word password"
 web_desc_line="Generates a random 3 word password"
 
-if [ "$1" == "-h" ] || [ "$1" == "--help" ]; then
-   echo "$help_text"
-   exit
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            echo -e "$help_text"
+            exit 0
+            ;;
+        -*|--*)
+            echo "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+words="${MJNWINROOT:-}/MJN/words.txt"
+
+if [[ ! -f "$words" ]]; then
+    echo "Error: word file not found: $words" >&2
+    echo "Set MJNWINROOT to the directory containing MJN/words.txt" >&2
+    exit 1
 fi
 
-words="$MJNWINROOT/MJN/words.txt"
-
-num_words=$(cat "$words" | wc -l) 
+num_words=$(cat "$words" | wc -l)
 
 num=$(openssl rand -base64 4 | od -An -tu4 | awk '{print 1 + ($1 % '$num_words')}')
 word1=$(sed -n ${num}p "$words")

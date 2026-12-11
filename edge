@@ -23,6 +23,7 @@ AUTHOR
   mjnurse.github.io - 2025
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Launches the Microsoft Edge browser with the specified path or URL"
 web_desc_line="Launches the Microsoft Edge browser with the specified path or URL"
 
@@ -39,10 +40,52 @@ error_exit() {
     exit 1
 }
 
-# Check for help flag
-if [[ "$1" == "-h" || "$1" == "--help" ]]; then
-    show_help
-fi
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            show_help
+            ;;
+        -*|--*)
+            echo "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
 
 # Validate that an argument was provided
 if [[ $# -eq 0 ]]; then
@@ -50,7 +93,7 @@ if [[ $# -eq 0 ]]; then
 fi
 
 # Get the path/URL argument
-target="$1"
+target="${1:-}"
 
 # Check if it's a URL or a file path
 if [[ "$target" =~ ^https?:// ]]; then
@@ -61,7 +104,7 @@ else
     if ! edge_path=$(wslpath -w "$target" 2>/dev/null); then
         error_exit "Failed to convert path '$target' to Windows format."
     fi
-    
+
     # Verify the file exists (for local files)
     if [[ ! -e "$target" ]]; then
         error_exit "File '$target' does not exist."
