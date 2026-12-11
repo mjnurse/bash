@@ -1,0 +1,54 @@
+<pre style='background: black; color: white; margin-top: 20px;'>
+$ pk
+No arguments provided.
+Usage: pk [options] &lt;process_name&gt;
+Options:
+  -d, --detail  Show all process columns with headings (default: user, PID, command only).
+  -h, --help    Show help text and exit.
+$ 
+$ sleep 100 &amp;
+[1] 2521365
+$ sleep 200&amp; &amp;
+[2] 2521396
+$ 
+$ pk sleep
+Matching processes:
+
+No.   USER       PID      COMMAND
+1.    martin     2521365  sleep 100
+2.    martin     2521396  sleep 200
+
+Enter number to kill (or press Enter to cancel): 
+Cancelled.
+$ 
+$ pk sleep-sleepdsleep sleep
+Matching processes:
+
+No.   USER       PID     %CPU  %MEM  VSZ        RSS      TTY  STAT  START     TIME      COMMAND
+1.    martin     2521365 0.0   0.0   3136       1976     pts/9 S     18:04     0:00      sleep 100
+2.    martin     2521396 0.0   0.0   3136       1972     pts/9 S     18:04     0:00      sleep 200
+
+Enter number to kill (or press Enter to cancel): 1
+<span style="color:green;">Process killed successfully.</span>
+[1]-  Killed                  sleep 100
+$ 
+$ pk -d sleepsleep
+Matching processes:
+
+No.   USER       PID      COMMAND
+1.    martin     2521396  sleep 200
+
+Enter number to kill (or press Enter to cancel): 
+Cancelled.
+$ 
+$ pk sleep
+Matching processes:
+
+No.   USER       PID      COMMAND
+1.    martin     2521396  sleep 200
+
+Enter number to kill (or press Enter to cancel): 1
+<span style="color:green;">Process killed successfully.</span>
+[2]+  Killed                  sleep 200
+$ 
+</pre>
