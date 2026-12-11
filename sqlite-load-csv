@@ -26,22 +26,33 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Load a csv file into a sqlite3 database"
 web_desc_line="Load a csv file into a sqlite3 database"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="$(echo Usage: ${tmp%%OPTIONS*})"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
 table_name=""
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
    case $1 in
       -h|--help)
          echo "$help_text"
@@ -49,7 +60,7 @@ while [[ "$1" != "" ]]; do
          ;;
       -t|--table)
          shift
-         table_name="$1"
+         table_name="${1:-}"
          ;;
       ?*)
          break
@@ -58,11 +69,12 @@ while [[ "$1" != "" ]]; do
    shift
 done
 
-csv_filename="$1"
+csv_filename="${1:-}"
 if [[ "$table_name" == "" ]]; then
   table_name="${csv_filename/.csv/}"
 fi
-db_name="${2/.db/}"
+db_name="${2:-}"
+db_name="${db_name/.db/}"
 
 if [[ "$db_name" == "" ]]; then
   db_name="${csv_filename/.csv/}"
@@ -71,16 +83,16 @@ db_name="${db_name}.db"
 
 echo loading: $csv_filename into table: $table_name in database: $db_name 
 
-cat $csv_filename | sed "s/ *, */,/g" > $0.tmpcsv
+cat $csv_filename | sed "s/ *, */,/g" > $0.tmpcsv || true
 
-echo 'drop table '$table_name';' | sqlite3 $db_name > /dev/null 2>&1
+echo 'drop table '$table_name';' | sqlite3 $db_name > /dev/null 2>&1 || true
 
 echo '
 .mode csv
 .import '$0.tmpcsv' '$table_name'
 ' > $0.tmp
 
-cat $0.tmp | sqlite3 $db_name 
+cat $0.tmp | sqlite3 $db_name || true
 
 rm -f $0.tmpcsv $0.tmp
 

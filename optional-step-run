@@ -20,22 +20,33 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2023
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="A script which prompts a user to decide if a step should be run"
 web_desc_line="A script which prompts a user to decide if a step should be run"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="$(echo Usage: ${tmp%%OPTIONS*})"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 list_steps_yn=n
 
-case $1 in
+case ${1:-} in
   -l|--list)
     list_steps_yn=y
     ;;
 esac
 
-if [[ "$1" == "" ]]; then
+if [[ "${1:-}" == "" ]]; then
   start_step=0
 else
   start_step=$1
@@ -61,7 +72,7 @@ function step() {
       echo "Skipping Step"
       run_step=n
     else
-      read -p "Press RTN to run step, s to skip, CTRL-C to exit: " x
+      read -p "Press RTN to run step, s to skip, CTRL-C to exit: " x || true
       echo
       if [[ ${x^} == S ]]; then 
         run_step=n
