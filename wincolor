@@ -24,6 +24,7 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2026
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Change terminal background and text colors"
 web_desc_line="Change terminal background and text colors"
 
@@ -54,7 +55,7 @@ declare -A COLORS=(
 resolve_color() {
   local input="${1,,}"
   # echo colour resolution for input: "$input"
-  if [[ -n "${COLORS[$input]}" ]]; then
+  if [[ -n "${COLORS[$input]:-}" ]]; then
     echo "${COLORS[$input]}"
   elif [[ "$input" =~ ^#?[0-9a-f]{6}$ ]]; then
     [[ "$input" == \#* ]] && echo "$input" || echo "#$input"
@@ -76,19 +77,21 @@ usage() {
   echo "  wincolor list           - show available color names"
 }
 
-if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "$help_text"
   exit 0
 fi
 
-if [[ "$1" == "reset" ]]; then
+if [[ "${1:-}" == "reset" ]]; then
   echo -ne '\e]110\a'
   echo -ne '\e]111\a'
   echo "Colors reset to defaults."
   exit 0
 fi
 
-if [[ "$1" == "list" ]]; then
+if [[ "${1:-}" == "list" ]]; then
   for name in $(echo "${!COLORS[@]}" | tr ' ' '\n' | sort); do
     printf "  %-12s %s\n" "$name" "${COLORS[$name]}"
   done
@@ -100,15 +103,13 @@ if [[ $# -ne 2 ]]; then
   exit 1
 fi
 
-bg=$(resolve_color "$1")
-if [[ $? -ne 0 ]]; then
+if ! bg=$(resolve_color "$1"); then
   echo "Unknown background color: $1"
   echo "Use 'wincolor list' to see available names, or pass a hex like #1a1a2e"
   exit 1
 fi
 
-fg=$(resolve_color "$2")
-if [[ $? -ne 0 ]]; then
+if ! fg=$(resolve_color "$2"); then
   echo "Unknown text color: $2"
   echo "Use 'wincolor list' to see available names, or pass a hex like #ffffff"
   exit 1

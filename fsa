@@ -36,17 +36,29 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="File system analyzer and duplicate file finder"
 web_desc_line="A file system analyzer for finding duplicates and analyzing disk usage"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
 
 div="#@&#"
 reuse_yn=n
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
@@ -67,7 +79,7 @@ else
         tmp="$(ls /tmp/fsa:*.db)"
         file="${tmp/.db/}"
         echo "Scan last run: ${file##*:}"
-        read -p "Reuse this scan [yN]: " reuse_yn
+        read -p "Reuse this scan [yN]: " reuse_yn || true
     fi
 fi
 
@@ -173,7 +185,7 @@ dir_sizes="
 "
 
 while [ 1 ]; do
-    read -e -p "$prompt" option
+    read -e -p "$prompt" option || true
     history -s "$option"
 
     case $option in
@@ -221,7 +233,7 @@ while [ 1 ]; do
             sqlite3 $file.db
             ;;
         !*)
-            ${option:1}
+            ${option:1} || true
             ;;
         *)
             echo "No such option.  Try h for help"

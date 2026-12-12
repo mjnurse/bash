@@ -23,25 +23,40 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="A script to recursively list folders and show folder details"
 web_desc_line="A script to recursively list folders and show folder details"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="${tmp%%OPTIONS*}"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 file_type_count_yn=n
 max_depth=99
 
-while [[ "$1" != "" ]]; do
-    case $1 in 
+# Parse command line arguments
+while [[ "${1:-}" != "" ]]; do
+    case "${1:-}" in
         -h|--help)
             echo "$help_text"
-            exit
+            exit 0
             ;;
         -m|--maxdepth)
-            shift
-            (( max_depth=${1} ))
+            shift || true
+            # set -u makes a non-numeric value fatal; the original coerced it to 0
+            set +u
+            (( max_depth=${1:-} )) || true
+            set -u
             ;;
         -t|--filetypecount)
             file_type_count_yn=y
@@ -49,13 +64,13 @@ while [[ "$1" != "" ]]; do
         *)
             break
             ;;
-    esac 
-    shift
-done 
+    esac
+    shift || true
+done
 
-if [[ "$1" == "" ]]; then
-    echo "Usage: $usage"
-    echo "${try}"
+if [[ "${1:-}" == "" ]]; then
+    usage
+    echo "Try ${0##*/} -h for more information"
     exit 1
 fi
 
@@ -71,14 +86,14 @@ function f() {
     fi
     depth="$2"
     indent=$(( depth * 2 - 2 ))
-    file_count=$(find "$curr_dir" -maxdepth 1 -type f | wc -l)
-    size="$(du "$curr_dir" -d0 -h)"
+    file_count=$(find "$curr_dir" -maxdepth 1 -type f | wc -l) || true
+    size="$(du "$curr_dir" -d0 -h)" || true
     size="${size%%/*}"
     if [[ $file_type_count_yn == y ]]; then
         list="($(find "$curr_dir" -maxdepth 1 -type f \
         | sed 's/^[^\.]*$/other/; s/.*\.//' \
         | sort | uniq -c | tr -d '\n' \
-        | sed 's/   */, /g; s/^,  *//'))"
+        | sed 's/   */, /g; s/^,  *//'))" || true
     else
         list=""
     fi
@@ -94,9 +109,9 @@ function f() {
             if [[ ! -d "$d" ]]; then
                 continue
             fi
-            (( depth=depth+1 ))
+            depth=$((depth+1))
             f "$d" $depth
-            (( depth=depth-1 ))
+            depth=$((depth-1))
         done
     fi
 }

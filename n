@@ -29,6 +29,7 @@ AUTHOR
   mjnurse.github.io - 2026
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Record and query notes"
 web_desc_line="Record and query notes"
 
@@ -44,13 +45,13 @@ function display_notes() {
   w1="${1:-dummydummydummy}"
   w2="${2:-$w1}"; w3="${3:-$w1}"; w4="${4:-$w1}"; w5="${5:-$w1}"
   if [[ "$w1" == "dummydummydummy" ]]; then
-    notes="$(cat "$nf")"
+    notes="$(cat "$nf")" || true
   else
     if [[ ${#w1} -lt 2 || ${#w2} -lt 2 || ${#w3} -lt 2 || ${#w4} -lt 2 || ${#w5} -lt 2 ]]; then
       echo "Error: Search terms must be at least 2 characters long."
       return
     fi
-    notes="$(cat "$nf" | grep --ignore-case "$w1" | grep --ignore-case "$w2" | grep --ignore-case "$w3" | grep --ignore-case "$w4" | grep --ignore-case "$w5")"
+    notes="$(cat "$nf" | grep --ignore-case "$w1" | grep --ignore-case "$w2" | grep --ignore-case "$w3" | grep --ignore-case "$w4" | grep --ignore-case "$w5")" || true
   fi
   echo -e $cyel' _  _     _'
   echo -e      '| \| |___| |_ ___ ___'
@@ -72,13 +73,15 @@ function display_notes() {
   "
 }
 
-if [[ "$1" == "" ]]; then
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
   display_notes
   echo
   echo "Usage: n [options] [<note text - consider wrapping in quotes>]"
   echo "Suggested Format: \"<application>: <command> # <description>\""
   echo "Try:  \"n -h\" for more information."
-  exit
+  exit 0
 fi
 
 case ${1-} in
@@ -87,7 +90,7 @@ case ${1-} in
     if [[ -z "$*" ]]; then
       printf "Suggested Format: \"${clcya}<application>: ${cdef}<command> ${clmag}# <description>${cdef}\"\n"
       printf "\n${clmag}Note: ${cdef}"
-      read note
+      read note || note="${note:-}"
       set -- "$note"
     fi
     note="$*"
@@ -99,13 +102,13 @@ case ${1-} in
     after_colon="${note#*:}"
     between_colon_and_hash="${after_colon%#*}"
     printf "\n${clgre}Add note: ${clcya}${before_colon}${cdef}:${cdef}${between_colon_and_hash}${clmag}#${after_hash}${clgre} - [yN]: ${cdef}"
-    read yn
+    read yn || yn="${yn:-}"
     if [[ "${yn^}" == "Y" ]]; then
-      echo "$*" >> "$nf"
+      echo "$*" >> "$nf" || true
     fi
     ;;
   -e|--edit)
-    vi "$nf"
+    vi "$nf" || true
     ;;
   -m|--markdown)
     # Generate a markdown version of the notes file
@@ -130,19 +133,19 @@ case ${1-} in
            s/^\([^|#<].*\)$/<tr><td>\1<\/td><\/tr>/;
            $s/$/\n<\/table>/;
            s/###BAR###/\\|/g;
-          '
+          ' || true
     ;;
   -h|--help)
     echo "$help_text"
-    exit
+    exit 0
     ;;
   *)
-    display_notes "$1" "$2" "$3"
-    exit
+    display_notes "${1:-}" "${2:-}" "${3:-}"
+    exit 0
     ;;
 esac
 
-sort "$nf" | sed '/^$/d' > "$nf".tmp
+sort "$nf" | sed '/^$/d' > "$nf".tmp || true
 
 # Group lines by their first word, inserting a blank line whenever the first word changes.
 awk '
@@ -158,5 +161,5 @@ awk '
             }
             print
         }
-    }' "$nf".tmp > "$nf"
+    }' "$nf".tmp > "$nf" || true
 rm -f "$nf".tmp

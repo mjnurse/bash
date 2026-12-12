@@ -34,41 +34,84 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2025
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Read and display parquet files in various formats"
 web_desc_line="A bash utility for viewing Apache Parquet files in JSON, CSV, or schema format"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
 mode=json
 recs=10
+csv=0 json=0 schema=0
 
-while [[ "$1" != "" ]]; do
-  case $1 in
-    -a|--all) recs=0 ;;
-    -c|--csv) mode=csv ;;
-    -h|--help) echo "$help_text"; exit ;;
-    -n|--num) shift; recs=$1 ;;
-    -s|--schema) mode=schema ;;
-    ?*) break ;;
-  esac
-  shift
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -a|--all)
+            recs=0
+            ;;
+        -c|--csv)
+            mode=csv
+            ;;
+        -h|--help)
+            echo "$help_text"
+            exit 0
+            ;;
+        -n|--num)
+            shift
+            recs="${1:-}"
+            ;;
+        -s|--schema)
+            mode=schema
+            ;;
+        ?*)
+            break
+            ;;
+    esac
+    shift
 done
 
 # Check if python libraries are installed, if not offer to install
 for lib in pandas pyarrow; do
-  if ! pip3 list 2>/dev/null | grep -q "$lib"; then
+  if ! ( set +o pipefail; pip3 list 2>/dev/null | grep -q "$lib" ); then
     echo "Missing python library: $lib"
-    read -p "Install $lib? [Yn]: " yn
-    [[ "${yn^}" != "Y" ]] && exit
-    pip3 install $lib
+    read -p "Install $lib? [Yn]: " yn || yn=""
+    [[ "${yn^}" != "Y" ]] && exit 0
+    pip3 install $lib || true
   fi
 done
 
@@ -79,12 +122,12 @@ exec_py() {
 
 show_recs() {
   local total=$(wc -l < "$1")
-  [[ $mode == csv ]] && ((total--))
+  [[ $mode == csv ]] && ((total--)) || true
   
   if [[ $recs == 0 ]]; then
-    cat "$1" | ${2:-cat}
+    cat "$1" | ${2:-cat} || true
   else
-    head -n $((recs + (mode == csv ? 1 : 0))) "$1" | ${2:-cat}
+    head -n $((recs + (mode == csv ? 1 : 0))) "$1" | ${2:-cat} || true
   fi
   echo
   echo "$([[ $recs == 0 ]] && echo $total || echo $recs of $total) total records"
@@ -93,13 +136,13 @@ show_recs() {
 case $mode in
   csv)
     tmpfile="/tmp/parq_$$.csv"
-    exec_py "import pandas as pd; pd.read_parquet('$1').to_csv('$tmpfile')"
+    exec_py "import pandas as pd; pd.read_parquet('$1').to_csv('$tmpfile')" || true
     show_recs "$tmpfile"
     rm -f "$tmpfile"
     ;;
   json)
     tmpfile="/tmp/parq_$$.json"
-    exec_py "import pandas as pd, json; df=pd.read_parquet('$1'); [print(json.dumps(r)) for r in json.loads(df.to_json(orient='records'))]" > "$tmpfile"
+    exec_py "import pandas as pd, json; df=pd.read_parquet('$1'); [print(json.dumps(r)) for r in json.loads(df.to_json(orient='records'))]" > "$tmpfile" || true
     show_recs "$tmpfile" "$(command -v jq || echo cat)"
     rm -f "$tmpfile"
     ;;

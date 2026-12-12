@@ -26,67 +26,79 @@ AUTHOR
     mjnurse.github.io - 2025
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="tbc"
 web_desc_line="tbc"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-# set -x
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+if [[ "${1:-}" == "" ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
 FILES_ONLY_YN=n
 TOP_N=50
 
-while [[ "$1" != "" ]]; do
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
     case $1 in
         -a|--all)
             TOP_N=9999999999
             ;;
         -h|--help)
             echo "$help_text"
-            exit
+            exit 0
             ;;
         -f|--files)
             FILES_ONLY_YN=y
             ;;
         -n|--num=)
             shift
-            TOP_N="$1"
+            TOP_N="${1:-}"
             ;;
         *)
             break
             ;;
     esac
-    shift
+    shift || true
 done
 
+path="${1:-}"
 
 REUSE_YN=n
 if [[ "$(ls /tmp/find-large-files:* 2> /dev/null | wc -l )" == "1" ]]; then
   file="$(ls /tmp/find-large-files:*)"
   echo "Scan last run: ${file##*:}"
   echo "Path scanned: $(head -1 $file)"
-  read -p "Reuse this scan [yN]: " REUSE_YN
+  read -p "Reuse this scan [yN]: " REUSE_YN || true
 fi
 
 if [[ "${REUSE_YN^}" != "Y" ]]; then
   rm -f /tmp/find-large-files:*
   file="/tmp/find-large-files:$(date +'%y%m%d-%H%M')"
   echo "Running Scan - this may take a while"
-  echo "Path scanned: $(readlink -f $1)" > $file
-  sudo du -a -t 1048576 -B M $1 | sort -n >> $file
+  echo "Path scanned: $(readlink -f $path)" > $file
+  sudo du -a -t 1048576 -B M $path | sort -n >> $file || true
 fi
 
 if [[ $FILES_ONLY_YN == n ]]; then
     cat $file | tail -$TOP_N
-    exit
+    exit 0
 fi
 
 tmp=/tmp/find-large-files.tmp
@@ -97,5 +109,5 @@ while read line; do
     fi
 done < $file 
 
-cat $tmp | tail -$TOP_N
+cat $tmp | tail -$TOP_N || true
 rm -f $tmp

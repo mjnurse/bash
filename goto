@@ -46,9 +46,23 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2026
 '
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Quickly navigate to frequently used directories"
 web_desc_line="Quickly navigate to frequently used directories"
 
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 # set -x # for debugging
 
 # Terminal Colours
@@ -62,13 +76,9 @@ function cecho {
     echo -e "${!color}$*${cdef}"
 }
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
-
 SUPPRESS_WARNING=false
 
-if [[ "$1" == "" ]]; then
+if [[ "${1:-}" == "" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
         path_part="${line#*, }"
         if [[ -d "$path_part" ]]; then
@@ -80,38 +90,38 @@ if [[ "$1" == "" ]]; then
     exit
 fi
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -a|--add)
-            shift
-            if [[ "${1: -1}" == "/" ]]; then
+            shift || true
+            if [[ "${1:-}" == */ ]]; then
                 echo "Directory name details must not end with a /"
                 exit 1
             fi
-            ls -d "$1"* 2>/dev/null | sed 's/\(^.*\/\)\(.*\)/\L\2\E, \1\2/' >> $0.dat
+            ls -d "${1:-}"* 2>/dev/null | sed 's/\(^.*\/\)\(.*\)/\L\2\E, \1\2/' >> $0.dat || true
                 cat $0.dat | sed '
                     /^ *$/d;
                     s/,/                                            /; 
                     s/\(^................\)[^ ]*   *\(.*\)/\1, \2/
-                ' | sort -u > $0.tmp
+                ' | sort -u > $0.tmp || true
             mv $0.tmp $0.dat
-            exit
+            exit 0
             ;;
         -e|--edit)
             vi $0.dat
-            exit
+            exit 0
             ;;
         -h|--help)
             echo "$help_text"
-            exit
+            exit 0
             ;;
         -r|--redirection)
             if [[ -f "$0.tmp" ]]; then
-                dest="$(cat $0.tmp)"
+                dest="$(cat $0.tmp)" || true
                 rm $0.tmp
                 echo "cd \"$dest\"; ls"
             fi
-            exit
+            exit 0
             ;;
         -s|--suppress-warning)
             SUPPRESS_WARNING=true
@@ -120,7 +130,7 @@ while [[ "$1" != "" ]]; do
             break
             ;;
     esac
-    shift
+    shift || true
 done
 
 tf=/tmp/g-$$.tmp
@@ -129,7 +139,7 @@ if ! $SUPPRESS_WARNING; then
     echo "Warning - this execution will not change directory - check help for details"
 fi
 
-egrep ".*$1.*," $0.dat > $tf
+egrep ".*$1.*," $0.dat > $tf || true
 
 
 if [[ "$(wc -l < $tf)" == "0" ]]; then
@@ -143,7 +153,7 @@ if [[ "$(wc -l < $tf | tr -d ' ')" == "1" ]]; then
 else
     echo "Multiple matches found for '$1':"
     cat $tf | grep --color=auto -n -- "$1"
-    read -p "Enter destination number (blank to cancel): " num
+    read -p "Enter destination number (blank to cancel): " num || true
     if [[ "$num" != "" ]]; then
         awk -v n=$num '{if (NR==n) print }' $tf | sed 's/^[^,]*, *//' > $0.tmp
     fi
