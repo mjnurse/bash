@@ -145,7 +145,7 @@ while IFS= read -r -d '' f; do
   # If file was deleted between find and stat, skip errors
   if out=$(stat -c "%y" "$f" 2>/dev/null); then
     mtime=${out} # "YYYY-MM-DD HH:MM:SS"
-    echo "${mtime// /-} $f"
+    echo "${mtime:0:19} $f"
   fi
 done < <(find . -type d -name .git -prune -o -type f $NAMEFLAG "$PATTERN" -print0) > "$tmpfile"
 
@@ -153,4 +153,4 @@ done < <(find . -type d -name .git -prune -o -type f $NAMEFLAG "$PATTERN" -print
 msg="$COUNT most recent files matching '$PATTERN':"
 echo "$msg"
 echo "${msg//?/-}"
-sort -r -n -k1,1 "$tmpfile" | head -n "$COUNT" | cut -f2-
+sort "$tmpfile" | head -n "$COUNT" | cut -f2-
