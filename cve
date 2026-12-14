@@ -16,30 +16,63 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2024
 "
+
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="CVE Lookup"
 web_desc_line="CVE Lookup"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+if [[ $# -eq 0 ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
-while [[ "$1" != "" ]]; do
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
   case $1 in
     -h|--help) # arg: Show help text.
-      echo "$help_text"
-      exit
+      echo -e "$help_text"
+      exit 0
+      ;;
+    -*|--*)
+      echo "Unknown option: $1"
+      usage
+      exit 1
       ;;
     ?*)
       break
       ;;
   esac
-  shift
 done
 
 tmpfile1=/tmp/cve.json.1
@@ -51,15 +84,18 @@ if [[ "${cve:0:3}" != CVE ]]; then
    cve="CVE-$cve"
 fi
 
-curl -s https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${cve} > $tmpfile1
+# Guards preserve the original continue-on-failure behaviour: a network/API
+# failure leaves the temp files empty so the friendly "not found" branch and
+# the cleanup below still run (instead of aborting under set -e/pipefail).
+curl -s https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${cve} > $tmpfile1 || true
 
 cat $tmpfile1 | jq '.vulnerabilities[] | {id: .cve.id, description: (.cve.descriptions[] | select(.lang == "en").value), baseSeverity: .cve.metrics.cvssMetricV31[0].cvssData.baseSeverity}' | \
-   sed 's/\\n/ /g; s/ *\./\./g; s/ *",/",/g; s/  */ /g; /^[{}]/d; s/ *"id": *"//; s/ *"description": *"//; s/ *"baseSeverity"/Severity/; s/", *$/\n/' > $tmpfile2
+   sed 's/\\n/ /g; s/ *\./\./g; s/ *",/",/g; s/  */ /g; /^[{}]/d; s/ *"id": *"//; s/ *"description": *"//; s/ *"baseSeverity"/Severity/; s/", *$/\n/' > $tmpfile2 || true
 
 if [[ "$(cat $tmpfile2 | wc -c)" == 0 ]]; then
    echo "$cve - not found"
 else
    cat $tmpfile2
-fi 
+fi
 
 rm -f $tmpfile1 $tmpfile2

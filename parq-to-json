@@ -19,20 +19,31 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="tbc"
 web_desc_line="Example Bash Script"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
   case $1 in
     -h|--help)
       echo "$help_text"
@@ -73,6 +84,6 @@ except Exception as e:
 
 ' > /tmp/parq-to-json.py
 
-python /tmp/parq-to-json.py "$@"
+python /tmp/parq-to-json.py "$@" || true
 
 rm -f /tmp/parq-to-json.py

@@ -28,16 +28,27 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Generates a HTML page containing a Google Chart plotting the csv data"
 web_desc_line="Generates a HTML page containing a Google Chart plotting the csv data"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="$(echo Usage: ${tmp%%OPTIONS*})"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-  echo "${usage}"
-  echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
+  usage
+  echo "Try ${0##*/} -h for more information"
   exit 1
 fi
 
@@ -46,33 +57,50 @@ smooth=n
 haxis="H-Axis"
 vaxis="V-Axis"
 
-while [[ "$1" != "" ]]; do
-   case $1 in 
-      -h|--help|?)
-         echo "$help_text"
-         exit
-         ;;
-      -f|--fontsize)
-         shift
-         font_size=$1
-         ;;
-      -s|--smooth)
-         smooth=y
-         ;;
-      -x|--xaxis|--haxis)
-         shift
-         haxis="$1"
-         ;;
-      -y|--yaxis|--vaxis)
-         shift
-         vaxis="$1"
-         ;;
-      ?*)
-         break
-         ;;
-   esac 
-   shift
-done 
+# Split combined short arguments (eg -abc) into individual arguments (-a -b -c). Remove "=" symbols.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("${1/=/ }")
+    fi
+    shift
+done
+set -- "${new_args[@]}"
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help|?)
+            echo "$help_text"
+            exit
+            ;;
+        -f|--fontsize)
+            shift
+            font_size="${1:-}"
+            ;;
+        -s|--smooth)
+            smooth=y
+            ;;
+        -x|--xaxis|--haxis)
+            shift
+            haxis="${1:-}"
+            ;;
+        -y|--yaxis|--vaxis)
+            shift
+            vaxis="${1:-}"
+            ;;
+        ?*)
+            break
+            ;;
+    esac
+    shift
+done
 
 if [[ $smooth == y ]]; then
   smooth_cmd='curveType: "function",'
@@ -80,7 +108,7 @@ else
   smooth_cmd=''
 fi
 
-cf=$1
+cf="${1:-}"
 html_doc=${cf/.csv/}.html
 rm -f $html_doc
 
@@ -106,7 +134,7 @@ echo '<!DOCTYPE html>
         const gChtData = google.visualization.arrayToDataTable([' > $html_doc
 
 cat $cf | sed "s/\"/'/g; s/^/[/; s/$/],/" | \
-          sed "1s/\]/'\]/; 1s/\[/\['/; 1s/,/','/g; 1s/''/'/g; 1s/','$/,/" >> $html_doc
+          sed "1s/\]/'\]/; 1s/\[/\['/; 1s/,/','/g; 1s/''/'/g; 1s/','$/,/" >> $html_doc || true
 
 echo '    ]);
         const chtOptions = {

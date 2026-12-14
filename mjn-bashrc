@@ -92,7 +92,7 @@ export PATH="$PATH:$HOME/mjnurse/cli-builder"
 export PATH="$PATH:$HOME/mjnurse/shortcut-keys"
 export PATH="$PATH:$HOME/mjnurse/website-builder"
 export PATH="$PATH:$HOME/mjnurse/todo-done"
-export PATH="$PATH:$HOME/spark"
+export PATH="$PATH:$HOME/bin"
 
 export QES_HOST=localhost
 export QES_PORT=9200
@@ -251,7 +251,9 @@ llm() {
         s/ *$//
         s/.*/$cgra(&)$cdef/
         s/\/\//\//
-    ") | sed "s/^d/1d/; s/^l/2l/; s/^-/3-/; /m\.\.*\x1b/d" | sort -k1,1 -k9,9 | sed "s/^.//"
+    ") | sed 's/^..../& &/; s/^d/1d/; s/^l/2l/; s/^-/3-/; /m\.\.*\x1b/d' | \
+         sort -k1,1 -k10,10 | sed "s/^......//"
+
 }
 
 trash() {

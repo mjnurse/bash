@@ -6,41 +6,48 @@ usage: trunc [options] <filename>
 -w|--width: Specify width (default is terminal width less 1).
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Truncate lines to fit terminal width or a specified width"
 web_desc_line="Truncate lines to fit terminal width or a specified width"
 
-while [[ "$1" != "" ]]; do
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
             exit
             ;;
         -r|--replacement)
-            replacement="$2"
+            replacement="${2:-}"
             shift
             ;;
         -w|--width)
-            w="$2"
+            w="${2:-}"
             shift
             ;;
-        *) 
+        *)
             break
             ;;
     esac
 shift
 done
 
-if [ -z "$1" ] && [ -t 0 ]; then
+# Initialise so ${#replacement} and "$replacement" are set -u safe when -r omitted.
+replacement="${replacement:-}"
+
+if [ -z "${1:-}" ] && [ -t 0 ]; then
     echo "Usage: $(basename "$0") <filename>  (or pipe data in)" >&2
     echo "Error: no filename given and no data piped in." >&2
     exit 1
 fi
 
-if [ -z "$w" ]; then
+if [ -z "${w:-}" ]; then
     w=$(( $(tput cols) - 1 ))
 fi
 
-let w=w-${#replacement}
+# Arithmetic assignment (not `let`) so a result of 0 does not trip set -e.
+w=$(( w - ${#replacement} ))
 awk -v w="$w" -v r="$replacement" '
 function vislen(s,   t) { t = s; gsub(/\033\[[0-9;]*[A-Za-z]/, "", t); return length(t) }
 vislen($0) > w {

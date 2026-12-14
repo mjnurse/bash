@@ -12,12 +12,18 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Creates a README.md document from READMEscr.md"
 web_desc_line="Creates a README.md document from READMEscr.md"
 
-mv -f README.md /tmp
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
-while read line; do
+# Move existing README.md to /tmp (original behaviour, guarded for set -e)
+if [[ -f README.md ]]; then
+    mv -f README.md /tmp
+fi
+
+while read -r line; do
   if [[ "$line" == "[[help_lines]]" ]]; then
     echo '```' >> README.md
     h >> README.md

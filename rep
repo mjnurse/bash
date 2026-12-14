@@ -1,20 +1,37 @@
 #!/usr/bin/env bash
 help_text="
-usage: rep [options] <command>
--h : This help text.
+NAME
+    rep - Repeats a command each time you press return
+
+USAGE
+    rep [options] <command>
+
+OPTIONS
+    -h, --help
+        Show help text and exit.
+
+DESCRIPTION
+    Runs the given command, prints a separator, then waits for Return to run
+    it again. Loops until you press CTRL-C.
+
+AUTHOR
+    mjnurse.github.io - 2026
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Repeats a command each time you press return"
 web_desc_line="Repeats a command each time you press return"
 
-case $1 in
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+case ${1:-} in
     -h|--help)
-        echo "$help_text"
-        exit
+        echo -e "$help_text"
+        exit 0
         ;;
 esac
 
-if [[ "$1" == "" ]]; then
+if [[ "${1:-}" == "" ]]; then
     echo "Error: no command provided"
     echo "$help_text"
     exit 1
@@ -22,11 +39,11 @@ fi
 
 while [[ 1 ]]; do
 
-    $*
+    $* || true
     echo
     echo "---------------------------------------"
     echo "Press RTN to run again (or CTRL-C exit)"
     echo "---------------------------------------"
-    read dummy
+    read dummy || exit 0
 
 done

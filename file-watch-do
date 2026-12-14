@@ -18,29 +18,45 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2019
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Watch a file or directory and each time it or a member is modified run a command"
 web_desc_line="Watch a file or directory and each time it or a member is modified run a command"
 pack_member="default"
 
-name=${0/\.\/}
-try="Try '$name -h' for more information"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-# Get usage from help_text.
-usage=${help_text##*USAGE}
-usage=${usage%%OPTIONS*}
-usage=${usage%%PARAMETERS*}
-usage=${usage%%DESCRIPTION*}
-usage=${usage//[$'\n\r']}
-usage=${usage##*   }
-usage="Usage: ${usage}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
 
-if [[ "$1" == "-f" || "$1" == "--frequency" ]]; then
-    shift
-    SLEEP_TIME=$1
-    shift
-else
-    SLEEP_TIME=1
-fi
+SLEEP_TIME=1 # Default frequency of checks in seconds
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -f|--frequency) # arg: Set the frequency of checks in seconds
+            shift
+            SLEEP_TIME="${1:-}"
+            shift || true
+            ;;
+        -h|--help|\?)
+            echo "$help_text"
+            exit 0
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
 
 FD="f"  # File or directory flag
 
@@ -49,7 +65,7 @@ function get_date {
         date -r "$1"
     else
         st=$(date +"%H%M%S%N")
-        find "$1" -type f -printf '%T@ %p\n' | sort -n | tail -1
+        find "$1" -type f -printf '%T@ %p\n' | sort -n | tail -1 || true
         ed=$(date +"%H%M%S%N")
         if [[ $((ed - st)) -gt 500000000 ]]; then
             echo "Warning: Scanning directory '$1' is taking > 0.5s"
@@ -57,16 +73,8 @@ function get_date {
     fi
 }
 
-case "$1" in
-    --help|-h|\?)
-        echo "$help_text"
-        exit
-        ;;
-esac
-
-
-file_name="$1"
-shift
+file_name="${1:-}"
+shift || true
 command="$*"
 
 if [[ "$command" == "" ]]; then
@@ -88,7 +96,7 @@ prev_file_date=$(get_date "$file_name")
 file_date=$prev_file_date
 while [ 1 ]; do
     while [[ "$file_date" == "$prev_file_date" ]]; do
-        sleep $SLEEP_TIME
+        sleep $SLEEP_TIME || true
         file_date=$(get_date "$file_name")
     done
     prev_file_date=$file_date
@@ -96,7 +104,7 @@ while [ 1 ]; do
     echo "------------------------------------------------------------"
     echo $prev_file_date -  Run: "$command"
     echo "------------------------------------------------------------"
-    $command
+    $command || true
     echo "------------------------------------------------------------"
     echo "Run Complete"
     echo "------------------------------------------------------------"

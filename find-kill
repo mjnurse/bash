@@ -17,8 +17,23 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2026
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Find and kill processes interactively"
 web_desc_line="Find and kill processes interactively"
+
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 # set -x # for debugging
 
@@ -35,17 +50,13 @@ function cecho {
     echo -e "${!color}$*${cdef}"
 }
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
-
-if [[ "$1" == "" ]]; then
-    echo "${usage}"
-    echo "${try}"
+if [[ "${1:-}" == "" ]]; then
+    usage
+    echo "Try ${0##*/} -h for more information"
     exit 1
 fi
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
@@ -58,7 +69,7 @@ while [[ "$1" != "" ]]; do
     shift
 done
 
-ps -edf | grep "$1" | grep -v grep | grep -v "$0" > /tmp/$$.lst
+ps -edf | grep "$1" | grep -v grep | grep -v "$0" > /tmp/$$.lst || true
 if [[ ! -s /tmp/$$.lst ]]; then
     cecho red "No processes found matching '$1'"
     rm /tmp/$$.lst
@@ -80,7 +91,7 @@ while read -r line; do
     fi
     if [[ "${yn^}" == "Y" ]]; then
         cecho yel "Killing PID ${pid} (${pname})" 
-        kill -9 "$pid"
+        kill -9 "$pid" || true
     fi
 done < /tmp/$$.lst
 

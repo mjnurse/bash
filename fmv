@@ -4,9 +4,11 @@ usage: <<FILENAME>> [options] <filename>
 -h : This help text.
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="tbc"
 web_desc_line="tbc"
 
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 if [ "$#" -lt 2 ]; then
     echo "Usage: $0 <file_selector> <search_for> <replace_with>"
@@ -43,7 +45,7 @@ for file in $files; do
     file_padded=$(printf "%-${ml}s" "$file")
     if [[ "$file" != "$new_name" ]]; then
         echo "mv $file_padded $new_name"
-        ((change_count++))
+        change_count=$((change_count+1))
     else
         echo "   $file_padded - NO CHANGE"
     fi
@@ -55,9 +57,9 @@ if [ $change_count -eq 0 ]; then
     exit 0
 fi
 
-read -p "Run the above commands [yN]? " yn
+read -p "Run the above commands [yN]? " yn || yn=""
 if [[ "${yn^^}" == "Y" ]]; then
     for file in $files; do
-        mv -i "$file" "$(echo "$file" | sed -e "s/$search_for/$replace_with/g")"
+        mv -i "$file" "$(echo "$file" | sed -e "s/$search_for/$replace_with/g")" || true
     done
 fi

@@ -19,7 +19,7 @@ OPTIONS
 
 DESCRIPTION
     Copies an Elasticsearch index to a new index with the same settings and mappings.
-  
+
     The script performs the following operations:
     1. Creates the destination index with the same configuration as the source index.
     2. Reindexes all data from source to destination
@@ -35,14 +35,22 @@ AUTHOR
     mjnurse.github.io - 2025
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Copy Elasticsearch index to new index with same settings and mappings"
 web_desc_line="Copy Elasticsearch index to new index with same settings and mappings"
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+# NOTE: the template usage() awk function is intentionally NOT added here — this
+# script's help_text has an ENVIRONMENT VARIABLES section between USAGE and
+# OPTIONS, which the awk extractor would mis-parse as Usage: lines. The existing
+# hand-written usage message below is preserved instead. See es-cp.md.
 
 # Connection settings from environment or defaults
 ES_HOST="${QES_HOST:-localhost}"
 ES_PORT="${QES_PORT:-9200}"
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help) # arg: Show help text.
             echo "$help_text"
@@ -72,8 +80,10 @@ if curl -s -o /dev/null -w "%{http_code}" "$ES_HOST:$ES_PORT/$new_index" | grep 
 fi
 
 # Extract settings and mappings (excluding auto-generated metadata)
-settings=$(curl -s -X GET "$ES_HOST:$ES_PORT/$old_index" | jq ".\"$old_index\".settings.index | del(.creation_date, .uuid, .provided_name, .version)")
-mappings=$(curl -s -X GET "$ES_HOST:$ES_PORT/$old_index/_mapping" | jq ".\"$old_index\".mappings")
+# Guards preserve the original continue-on-failure behaviour: a curl/jq failure
+# leaves the value empty rather than aborting under set -e/pipefail.
+settings=$(curl -s -X GET "$ES_HOST:$ES_PORT/$old_index" | jq ".\"$old_index\".settings.index | del(.creation_date, .uuid, .provided_name, .version)") || settings=""
+mappings=$(curl -s -X GET "$ES_HOST:$ES_PORT/$old_index/_mapping" | jq ".\"$old_index\".mappings") || mappings=""
 
 # Create new index with same configuration
 curl -X PUT "$ES_HOST:$ES_PORT/$new_index" -H 'Content-Type: application/json' -d @- <<EOF

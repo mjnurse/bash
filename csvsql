@@ -33,11 +33,26 @@ AUTHOR
     mjnurse.github.io - 2026
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Run a SQL query over a csv file"
 web_desc_line="Run a SQL query over a csv file"
 
-if [[ "$1" == "" ]]; then
-  echo "Usage: csvsql <csv_filename> [<sql_query (in quotes)>]"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+
+if [[ "${1:-}" == "" ]]; then
+  usage
   echo "Try csvsql -h for more information"
   exit
 fi
@@ -46,15 +61,15 @@ database=":memory:"
 silent=false
 sql_file=""
 no_query=false
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -d|--database)
             shift
-            database="$1"
+            database="${1:-}"
             ;;
         -f|--file)
             shift
-            sql_file="$1"
+            sql_file="${1:-}"
             ;;
         -h|--help)
             echo "$help_text"
@@ -82,17 +97,17 @@ fi
 if [[ "$sql_file" != "" ]]; then
     # Run the SQL query from the file
     sqlite3 "$database" -cmd ".mode csv" -cmd ".import $1 t" \
-            -cmd ".mode column" -header < "$sql_file" 2>&1 | sed -e "$filter"
+            -cmd ".mode column" -header < "$sql_file" 2>&1 | sed -e "$filter" || true
 elif [[ "$no_query" == true ]]; then
     # Do not run any SQL query over the CSV file
     sqlite3 "$database" -cmd ".mode csv" -cmd ".import $1 t" \
             -cmd ".mode column" -header ".q" 2>&1
-elif [[ "$2" == "" ]]; then
+elif [[ "${2:-}" == "" ]]; then
     # Run sqlite3 in interactive mode
     sqlite3 "$database" -cmd ".mode csv" -cmd ".import $1 t" \
             -cmd ".mode column" -header 2>&1
 else
     # Run the SQL query from the command line
     sqlite3 "$database" -cmd ".mode csv" -cmd ".import $1 t" \
-            -cmd ".mode column" -header "$2" 2>&1 | sed -e "$filter"
+            -cmd ".mode column" -header "$2" 2>&1 | sed -e "$filter" || true
 fi

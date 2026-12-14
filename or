@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 help_text="
 NAME
-  or - Connect to oracle using sqlplus.
+    or - Connect to oracle using sqlplus.
 
 USAGE
-  or
+    or
 
 DESCRIPTION
-  Connect to oracle using sqlplus.
+    Connect to oracle using sqlplus.
 
 AUTHOR
-  mjnurse.github.io - 2020
+    mjnurse.github.io - 2020
 "
+
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Connect to oracle using sqlplus"
 web_desc_line="Connect to oracle using sqlplus"
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
 
 export ORACLE_PATH=.:$HOME/code/oracle:$HOME/code/private/oracle
 
