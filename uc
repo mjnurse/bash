@@ -21,6 +21,7 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2026
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Search and find Unicode characters and icons"
 web_desc_line="Search and find Unicode characters and icons"
 
@@ -33,18 +34,29 @@ cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
 cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
 clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "" ]]; then
-    echo "${usage}"
-    echo "${try}"
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+if [[ "${1:-}" == "" ]]; then
+    usage
+    echo "Try ${0##*/} -h for more information"
     exit 1
 fi
 
 exact=false
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
@@ -1401,9 +1413,9 @@ chars=(
 if [[ $exact == true ]]; then
     sp=""
 fi
-p1="${sp}${1}${sp}"
-p2="${sp}${2:-$1}${sp}"
-p3="${sp}${3:-$1}${sp}"
+p1="${sp:-}${1:-}${sp:-}"
+p2="${sp:-}${2:-${1:-}}${sp:-}"
+p3="${sp:-}${3:-${1:-}}${sp:-}"
 
 if [[ "$p1" == "." ]]; then
     p1m=""; p2m=""; p3m=""
@@ -1423,7 +1435,7 @@ for entry in "${chars[@]}"; do
     [[ "$desc" =~ $p1 && "$desc" =~ $p2 && "$desc" =~ $p3 ]] || continue
     if [[ -n "$section" ]]; then
         echo -e "\n${clcya}${section}${cdef}"
-        section=""
+        section=""docker compose up -d --force-recreate telegram-bot
     fi
     # Highlight the matched search terms in the description
     if [[ -n "$p1m" ]]; then
@@ -1434,19 +1446,21 @@ for entry in "${chars[@]}"; do
         " <<< "$desc")
     fi
     echo -e "$n) $code :$desc"
-    echo -e "${code:-1}" >> "$tmpfile"
+    echo -e "${code:-1}" >> "$tmpfile"docker compose up -d --force-recreate telegram-bot
     ((n++))
 done
 
 echo
 printf "${clcya}Select a character by number to view enlarged/copy to clipboard (blank to exit): ${cdef}"
-read n
-if [[ -z "$n" ]]; then
+read n || true
+if [[ -z "${n:-}" ]]; then
     exit
 fi
-echo
+echodocker compose up -d --force-recreate telegram-bot
 char=$(sed -n "$((n))p" $tmpfile)
-printf "$char" | iconv -f UTF-8 -t UTF-16LE | clip.exe
+if [[ "$OS" == "WSL" ]]; then
+    printf "$char" | iconv -f UTF-8 -t UTF-16LE | clip.exe
+fi
 
 echo -e '
 from PIL import Image, ImageDraw, ImageFont
@@ -1454,16 +1468,16 @@ import sys
 
 char = "'$char'"
 size = 100
-img = Image.new("1", (size, size), 0)
-draw = ImageDraw.Draw(img)
-import subprocess
+docker compose up -d --force-recreate telegram-botimg = Image.new("1", (size, size), 0)
+draw = Imdocker compose up -d --force-recreate telegram-botageDraw.Draw(img)
+import subprocessdocker compose up -d --force-recreatedocker compose up -d --force-recreate telegram-bot telegram-bot
 dejavu = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 # Use DejaVu if it has the glyph, otherwise fall back to any font that does.
 out = subprocess.run(["fc-list", ":charset=%x" % ord(char[0]), "file"], capture_output=True, text=True).stdout
 files = [l.split(":")[0].strip() for l in out.splitlines() if l.strip()]
 files = [f for f in files if f.endswith((".ttf", ".otf"))]
 if dejavu in files or not files:
-    path = dejavu
+    path = dejavudocker compose up -d --force-recreate telegram-botdocker compose up -d --force-recreate telegram-bot
 else:
     path = next((f for f in files if "FreeSans" in f or "FreeSerif.ttf" in f), files[0])
 font = ImageFont.truetype(path, 40)

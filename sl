@@ -38,14 +38,26 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2020
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="An interactive SQLite shell wrapper with enhanced CLI features"
 web_desc_line="An interactive SQLite shell wrapper with enhanced CLI features"
 
-try="Try ${0##*/} -h for more information"
-tmp="${help_text##*USAGE}"
-usage="$(echo Usage: ${tmp%%OPTIONS*})"
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
 
-if [[ "$1" == "--help" || "$1" == "-h" || "$1" == "?" ]]; then
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" || "${1:-}" == "?" ]]; then
     echo "$help_text"
     exit
 fi
@@ -66,11 +78,11 @@ function run() {
         buf="$buf\n$line"
     fi
     history -s "${buf/;/}"
-    echo -e "$buf" | sqlite3 $sl_options $db | tee -a $spool_file
+    echo -e "$buf" | sqlite3 $sl_options $db | tee -a $spool_file || true
     mode=run
 }
 
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
@@ -86,7 +98,7 @@ while [[ "$1" != "" ]]; do
     shift
 done
 
-db="$1"
+db="${1:-}"
 if [[ "$db" == "" ]]; then
     echo
     echo "No database open.  Use 'o <database name>' to open a database"
@@ -104,7 +116,7 @@ while [[ 1 ]]; do
         prompt="> "
     fi
     debug "mode:$mode buff:$buf"
-    read -e -p "$prompt" line
+    read -e -p "$prompt" line || line="${line:-}"
 
     if [[ "$line" == "" ]]; then
         mode=null
@@ -148,7 +160,7 @@ while [[ 1 ]]; do
                     echo "no such file"
                 else
                     history -s "$line"
-                    cat $file | sqlite3 $sl_options $db | tee -a $spool_file
+                    cat $file | sqlite3 $sl_options $db | tee -a $spool_file || true
                 fi
                 ;;
             a)
@@ -197,7 +209,7 @@ while [[ 1 ]]; do
                     echo "database:$db does not exist"
                     db=""
                 else
-                    echo ".database" | sqlite3 $sl_options $db | tee -a $spool_file
+                    echo ".database" | sqlite3 $sl_options $db | tee -a $spool_file || true
                 fi
                 ;;
             q|x|quit|exit)

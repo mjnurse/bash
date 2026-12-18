@@ -23,18 +23,32 @@ AUTHORS
     mjnurse.github.io - 2020
 "
 
-# set -x
-
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Tidies filenames and fixes issues such as permission issues with files in the specified directory"
 web_desc_line="Tidies filenames and fixes issues such as permission issues with files in the specified directory"
 
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
 force=n
 names_only=n
-while [[ "$1" != "" ]]; do
-    case $1 in
+while [[ "${1:-}" != "" ]]; do
+    case "${1:-}" in
         -h|--help)
             echo "$help_text"
-            exit
+            exit 0
             ;;
         -n|--name)
             names_only=y
@@ -44,7 +58,8 @@ while [[ "$1" != "" ]]; do
             names_only=y
             ;;
         -*)
-            echo "Unknown option: $1"
+            echo "Unknown option: ${1:-}"
+            usage
             echo "Try ${0##*/} -h for more information"
             exit 1
             ;;
@@ -115,7 +130,7 @@ for f in *; do
             while [[ ! "${opt^}" =~ ^[AIQRS]$ ]]; do
                 [[ -n "$opt" ]] && echo "Invalid option: $opt"
                 printf "${clblu}[i]gnore rule, [r]emove exec, remove exec from [a]ll, [s]kip, q[uit]. [aiqrS]?: ${cdef}"
-                read opt
+                read opt || opt="${opt:-}"
                 [[ -z "$opt" ]] && opt="S"
             done
             case $opt in
@@ -171,7 +186,7 @@ for f in *; do
                 while [[ ! "${opt^}" =~ ^[AIQRS]$ ]]; do
                     [[ -n "$opt" ]] && echo "Invalid option: $opt"
                     printf "${clblu}[i]gnore rule, [q]uit, [r]ename, rename [a]ll, [s]kip [aiqrS]?: ${cdef}"
-                    read opt
+                    read opt || opt="${opt:-}"
                     [[ -z "$opt" ]] && opt="S"
                     if [[ "${opt^}" == "A" ]]; then
                         rename_all=y
@@ -218,7 +233,7 @@ for f in $(find . -maxdepth 1 -executable); do
             head -5 "$f" | trunc
             echo
             printf "${clblu}[i]gnore rule, [r]emove exec, add [b]ash, add [p]ython3, [s]kip, q[uit]. [irbpSq]?: ${cdef}"
-            read opt
+            read opt || opt="${opt:-}"
             case $opt in
                 r|R)
                     chmod a-x "$f"
@@ -255,7 +270,7 @@ for f in $(find . -maxdepth 1 ! -executable); do
          echo
          echo FILE: $f
          echo --------------------------------------------------------------------------------
-         read -p "[i]gnore rule, [u]pdate to #!/usr/bin/env bash, [s]kip, q[uit]. [iuSq]?: " opt
+         read -p "[i]gnore rule, [u]pdate to #!/usr/bin/env bash, [s]kip, q[uit]. [iuSq]?: " opt || opt="${opt:-}"
          case $opt in
             u|U)
                sed -i '1s|#!/bin/bash|#!/usr/bin/env bash|' "$f";;
@@ -283,7 +298,7 @@ for f in $(find . -maxdepth 1 ! -executable); do
             echo --------------
          head -5 "$f"
          echo
-         read -p "[i]gnore rule, [d]elete '#!/usr/bin/env bash', [m]ake exec, [s]kip, q[uit]. [idmSq]?: " opt
+         read -p "[i]gnore rule, [d]elete '#!/usr/bin/env bash', [m]ake exec, [s]kip, q[uit]. [idmSq]?: " opt || opt="${opt:-}"
          case $opt in
             d|D)
                sed -i '1d' "$f";;
@@ -307,7 +322,7 @@ for f in $(find . -maxdepth 1 -perm -o=w); do
       echo --------------------------------------------------------------------------------
       ls -al $f
       echo
-      read -p "[i]gnore rule, [r]remove writeable other, [s]kip, q[uit]. [irSq]?: " opt
+      read -p "[i]gnore rule, [r]remove writeable other, [s]kip, q[uit]. [irSq]?: " opt || opt="${opt:-}"
       case $opt in
          r|R)
             chmod o-w $f;;
@@ -328,7 +343,7 @@ for f in $(find . -maxdepth 1 -perm -g=w); do
       echo --------------------------------------------------------------------------------
       ls -al $f
       echo
-      read -p "[i]gnore rule, [r]remove writeable group, [s]kip, q[uit]. [irSq]?: " opt
+      read -p "[i]gnore rule, [r]remove writeable group, [s]kip, q[uit]. [irSq]?: " opt || opt="${opt:-}"
       case $opt in
          r|R)
             chmod g-w $f;;
@@ -349,7 +364,7 @@ for f in $(find . -maxdepth 1 -perm -o=x); do
       echo --------------------------------------------------------------------------------
       ls -al $f
       echo
-      read -p "[i]gnore rule, [r]remove Exec other, [s]kip, q[uit]. [irSq]?: " opt
+      read -p "[i]gnore rule, [r]remove Exec other, [s]kip, q[uit]. [irSq]?: " opt || opt="${opt:-}"
       case $opt in
          r|R)
             chmod o-x $f;;
@@ -370,7 +385,7 @@ for f in $(find . -maxdepth 1 -perm -g=x); do
       echo --------------------------------------------------------------------------------
       ls -al $f
       echo
-      read -p "[i]gnore rule, [r]remove Exec group, [s]kip, q[uit]. [irSq]?: " opt
+      read -p "[i]gnore rule, [r]remove Exec group, [s]kip, q[uit]. [irSq]?: " opt || opt="${opt:-}"
       case $opt in
          r|R)
             chmod g-x $f;;
@@ -398,7 +413,7 @@ for f in $(find . -maxdepth 1 -executable); do
          cecho lcya --------------------------------------------------------------------------------
          head -15 "$f"
          echo
-         read -p "[i]gnore rule, [a]dd header, add [b]asic header, edit [v]im, edit [c]ode, [s]kip, q[uit]. [iabvcSq]?: " opt
+         read -p "[i]gnore rule, [a]dd header, add [b]asic header, edit [v]im, edit [c]ode, [s]kip, q[uit]. [iabvcSq]?: " opt || opt="${opt:-}"
          case ${opt^} in
             A)
                tidytmp="/tmp/tidy.tmp"

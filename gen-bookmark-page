@@ -34,6 +34,7 @@ DESCRIPTION
 AUTHOR
   mjnurse.github.io - 2026
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Generates bookmark web pages from bookmarks JSON files"
 web_desc_line="Generates bookmark web pages from bookmarks JSON files"
 
@@ -50,7 +51,28 @@ add_section=""
 add_title=""
 add_url=""
 
-while [[ "$1" != "" ]]; do
+# Terminal Colours
+cdef="\x1b[39m" # default colour
+cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
+cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
+clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
+
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+while [[ "${1:-}" != "" ]]; do
   case $1 in
     -h|--help)
       echo "$help_text"
@@ -90,11 +112,11 @@ while [[ "$1" != "" ]]; do
       fi
       ;;
   esac
-  shift
+  shift || true
 done
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-winroot="$(echo $MJNWINROOT | sed 's/\//\\/g; s/\\c/C:/')"
+winroot="$(echo ${MJNWINROOT:-} | sed 's/\//\\/g; s/\\c/C:/')"
 
 tidy() {
   local bm_file="$1"
@@ -386,7 +408,7 @@ if [[ "$interactive_mode" == true ]]; then
   done
 
   # Prompt for page
-  read -p "Select page (number or name): " page_input
+  read -p "Select page (number or name): " page_input || page_input="${page_input:-}"
 
   # Check if input is a number
   if [[ "$page_input" =~ ^[0-9]+$ ]]; then
@@ -420,7 +442,7 @@ if [[ "$interactive_mode" == true ]]; then
   done < <(jq -r '.sections[] | .heading' "$bm_file" | sort)
 
   # Prompt for section
-  read -p "Select section (number or name): " section_input
+  read -p "Select section (number or name): " section_input || section_input="${section_input:-}"
 
   # Check if input is a number
   if [[ "$section_input" =~ ^[0-9]+$ ]]; then
@@ -445,7 +467,7 @@ if [[ "$interactive_mode" == true ]]; then
 
   # Prompt for title
   echo ""
-  read -p "Enter bookmark title (blank to exit): " add_title
+  read -p "Enter bookmark title (blank to exit): " add_title || add_title="${add_title:-}"
 
   if [[ -z "$add_title" ]]; then
     echo "Exiting..."
@@ -453,7 +475,7 @@ if [[ "$interactive_mode" == true ]]; then
   fi
 
   # Prompt for URL
-  read -p "Enter bookmark URL (blank to exit): " add_url
+  read -p "Enter bookmark URL (blank to exit): " add_url || add_url="${add_url:-}"
 
   if [[ -z "$add_url" ]]; then
     echo "Exiting..."
@@ -477,22 +499,22 @@ if [[ "$edit_mode" == true ]]; then
   fi
 
   # Open in vi
-  vi "$bm_file"
+  vi "$bm_file" || true
 
   # Regenerate the HTML page
   echo "Regenerating HTML page..."
-  process_bookmark_file "$bm_file"
-  tidy "$bm_file"
+  process_bookmark_file "$bm_file" || true
+  tidy "$bm_file" || true
   echo "Done."
 
 elif [[ "$add_mode" == true ]]; then
   # Add bookmark mode
   if [[ -z "$add_page" ]]; then
     bm_file="$script_dir/bookmarks.json"
-    bm_page="$MJNWINROOT/MJN/bookmarks.html"
+    bm_page="${MJNWINROOT:-}/MJN/bookmarks.html"
   else
     bm_file="$script_dir/bookmarks-${add_page}.json"
-    bm_page="$MJNWINROOT/MJN/bookmarks-${add_page}.html"
+    bm_page="${MJNWINROOT:-}/MJN/bookmarks-${add_page}.html"
   fi
 
   # Create file if it doesn't exist
@@ -521,7 +543,7 @@ elif [[ "$add_mode" == true ]]; then
     echo "Added bookmark '$add_title' to new section '$add_section' in $bm_file"
   else
     # File exists, check if section exists
-    section_exists=$(jq --arg section "$add_section" '.sections[] | select(.heading == $section) | .heading' "$bm_file")
+    section_exists=$(jq --arg section "$add_section" '.sections[] | select(.heading == $section) | .heading' "$bm_file") || section_exists=""
 
     tmp_file=$(mktemp)
     if [[ -z "$section_exists" ]]; then
@@ -546,7 +568,7 @@ elif [[ "$add_mode" == true ]]; then
   fi
 
   # Regenerate the HTML page
-  process_bookmark_file "$bm_file"
+  process_bookmark_file "$bm_file" || true
 
 elif [[ -n "$input_file" ]]; then
   # Process single file
@@ -558,22 +580,22 @@ elif [[ -n "$input_file" ]]; then
       exit 1
     fi
   fi
-  process_bookmark_file "$input_file"
+  process_bookmark_file "$input_file" || true
 else
   # Process bookmarks.json and all bookmarks-*.json files
   found=0
 
   # Check for bookmarks.json first
   if [[ -f "$script_dir/bookmarks.json" ]]; then
-    process_bookmark_file "$script_dir/bookmarks.json"
+    process_bookmark_file "$script_dir/bookmarks.json" || true
     found=1
   fi
 
   # Then process all bookmarks-*.json files
   for bm_file in "$script_dir"/bookmarks-*.json; do
     if [[ -f "$bm_file" ]]; then
-      process_bookmark_file "$bm_file"
-      tidy "$bm_file"
+      process_bookmark_file "$bm_file" || true
+      tidy "$bm_file" || true
       found=1
     fi
   done

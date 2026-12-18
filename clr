@@ -29,10 +29,12 @@ DESCRIPTION
 AUTHOR
     mjnurse.github.io - 2026
 "
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Check Local Repositories for uncommitted changes"
 web_desc_line="Check Local Repositories for uncommitted changes"
 
-# set -x
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
 
 # Terminal Colours (POSIX-compatible \033 escapes for macOS and Linux/WSL)
 cdef="\033[39m" # default colour
@@ -55,9 +57,21 @@ try="Try ${0##*/} -h for more information"
 tmp="${help_text##*USAGE}"
 usage=$(echo "Usage: ${tmp%%OPTIONS*}" | tr -d "\n" | sed "s/  */ /g")
 
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
 push_yn=n
 force_yn=n
-while [[ "$1" != "" ]]; do
+while [[ "${1:-}" != "" ]]; do
     case $1 in
         -h|--help)
             echo "$help_text"
@@ -138,7 +152,7 @@ function get_ahead_behind {
         upstream_ref="@{u}"
     else
         local branch
-        branch="$(get_branch)"
+        branch="$(get_branch)" || true
         if [[ -n "$branch" ]] && git rev-parse --verify "origin/$branch" >/dev/null 2>&1; then
             upstream_ref="origin/$branch"
         fi
@@ -146,7 +160,7 @@ function get_ahead_behind {
 
     if [[ -n "$upstream_ref" ]]; then
         local counts
-        counts="$(git rev-list --left-right --count "${upstream_ref}...HEAD" 2>/dev/null)"
+        counts="$(git rev-list --left-right --count "${upstream_ref}...HEAD" 2>/dev/null)" || true
         if [[ -n "$counts" ]]; then
             read -r behind_count ahead_count <<< "$counts"
         fi
@@ -327,7 +341,7 @@ if [[ "$push_yn" == "n" ]]; then
 fi
 
 for d in "${repos[@]}"; do
-    if [[ -d "$d" && "$d" == *"$1"* ]]; then
+    if [[ -d "$d" && "$d" == *"${1:-}"* ]]; then
         cd "$d" || continue
         echo "Checking repository: $d"
         if ! git fetch --quiet; then
@@ -344,7 +358,7 @@ for d in "${repos[@]}"; do
             git status
             echo
             printf "%b" "${clyel}Continue rebase (C), abort rebase (A), or skip (S) [caS]? ${cdef}"
-            read -r rb_choice
+            read -r rb_choice || rb_choice="${rb_choice:-}"
             rb_choice="$(to_upper "${rb_choice:-S}")"
             if [[ "$rb_choice" == "A" ]]; then
                 git rebase --abort
@@ -353,7 +367,7 @@ for d in "${repos[@]}"; do
                 git add -A
                 if GIT_EDITOR=true git rebase --continue; then
                     cecho lgre "Rebase completed."
-                    merge_and_push "$d"
+                    merge_and_push "$d" || true
                 else
                     cecho lred "Could not complete rebase automatically."
                 fi
@@ -372,7 +386,7 @@ for d in "${repos[@]}"; do
             git status
             echo
             printf "%b" "${clyel}Continue merge (C), use [L]ocal, use [R]emote, [A]bort merge, or [S]kip [clraS]? ${cdef}"
-            read -r mg_choice
+            read -r mg_choice || mg_choice="${mg_choice:-}"
             mg_choice="$(to_upper "${mg_choice:-S}")"
             case "$mg_choice" in
                 A)
@@ -380,20 +394,20 @@ for d in "${repos[@]}"; do
                     cecho lyel "Merge aborted."
                     ;;
                 L)
-                    resolve_merge_conflicts ours
+                    resolve_merge_conflicts ours || true
                     if git commit --no-edit; then
                         cecho lgre "Merge completed using local version."
-                        merge_and_push "$d"
+                        merge_and_push "$d" || true
                     else
                         cecho lred "Could not complete merge automatically."
                     fi
                     continue
                     ;;
                 R)
-                    resolve_merge_conflicts theirs
+                    resolve_merge_conflicts theirs || true
                     if git commit --no-edit; then
                         cecho lgre "Merge completed using remote version."
-                        merge_and_push "$d"
+                        merge_and_push "$d" || true
                     else
                         cecho lred "Could not complete merge automatically."
                     fi
@@ -404,7 +418,7 @@ for d in "${repos[@]}"; do
                         cecho lred "Unresolved conflicts still exist in $d. Resolve them first or choose L/R/A."
                     elif git commit --no-edit; then
                         cecho lgre "Merge completed."
-                        merge_and_push "$d"
+                        merge_and_push "$d" || true
                     else
                         cecho lred "Could not complete merge."
                     fi
@@ -430,15 +444,15 @@ for d in "${repos[@]}"; do
                 continue
             fi
             printf "%b" "${clyel}Resolve using [U]pstream/HEAD (ours), [T]heirs (stashed/incoming), or [S]kip to resolve manually [utS]? ${cdef}"
-            read -r cf_choice
+            read -r cf_choice || cf_choice="${cf_choice:-}"
             cf_choice="$(to_upper "${cf_choice:-S}")"
             case "$cf_choice" in
                 U)
-                    resolve_merge_conflicts ours
+                    resolve_merge_conflicts ours || true
                     cecho lgre "Conflicts resolved using HEAD/upstream version. Review and re-run 'clr -p' to commit."
                     ;;
                 T)
-                    resolve_merge_conflicts theirs
+                    resolve_merge_conflicts theirs || true
                     cecho lgre "Conflicts resolved using incoming/stashed version. Review and re-run 'clr -p' to commit."
                     ;;
                 *)
@@ -473,7 +487,7 @@ for d in "${repos[@]}"; do
                 fi
                 echo
                 printf "%b" "${clyel}Conflict markers detected. Still proceed to commit prompt [yN]? ${cdef}"
-                read -r cm_override
+                read -r cm_override || cm_override="${cm_override:-}"
                 if [[ "$(to_upper "${cm_override:-N}")" != "Y" ]]; then
                     cecho lyel "Skipping $d. Resolve conflict markers first, then re-run 'clr -p'."
                     continue
@@ -497,7 +511,7 @@ for d in "${repos[@]}"; do
             while [[ "$yn_up" != "Y" && "$yn_up" != "N" ]]; do
                 echo
                 printf "%b" "${clcya}Commit and Sync changes with comment Various (YN), custom comment (C) or view diff (D) [cdyN]? ${cdef}"
-                read -r yn
+                read -r yn || yn="${yn:-}"
                 yn="${yn:-N}"
                 yn_up="$(to_upper "$yn")"
 
@@ -507,7 +521,7 @@ for d in "${repos[@]}"; do
                         ;;
                     C)
                         printf "%b" "${clcya}Commit Message (blank defaults to 'Various'): ${cdef}"
-                        read -r cm
+                        read -r cm || cm="${cm:-}"
                         cm="${cm:-Various}"
                         yn_up="Y"
                         ;;
@@ -526,7 +540,7 @@ for d in "${repos[@]}"; do
             if [[ "$yn_up" == "Y" ]]; then
                 git add -A
                 if git commit -m "$cm"; then
-                    merge_and_push "$d"
+                    merge_and_push "$d" || true
                 else
                     cecho lred "Commit failed in $d."
                 fi
@@ -542,11 +556,11 @@ for d in "${repos[@]}"; do
             else
                 echo
                 printf "%b" "${clcya}Sync (merge/push) this repository with origin [yN]? ${cdef}"
-                read -r sync_yn
+                read -r sync_yn || sync_yn="${sync_yn:-}"
                 sync_yn="$(to_upper "${sync_yn:-N}")"
             fi
             if [[ "$sync_yn" == "Y" ]]; then
-                merge_and_push "$d"
+                merge_and_push "$d" || true
             fi
         fi
     fi

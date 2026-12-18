@@ -1,18 +1,45 @@
 #!/usr/bin/env bash
 help_text="
-usage: sysinfo
--h : Help text.
--a : Show all information.
--d : Show disk usage information.
--n : Show network information.
--p : Show processes information.
--s : Show security information.
+NAME
+    sysinfo - Display Linux/macOS system information
+
+USAGE
+    sysinfo [options]
+
+OPTIONS
+    -h|--help
+        Show help text.
+
+    -a|--all
+        Show all information.
+
+    -d|--disk
+        Show disk usage information.
+
+    -n|--network
+        Show network information.
+
+    -p|--processes
+        Show processes information.
+
+    -s|--security
+        Show security information.
+
+DESCRIPTION
+    Display Linux/macOS system information. The summary section is always
+    shown; options select additional sections (disk, processes, network,
+    security).
+
+AUTHOR
+    mjnurse.github.io - 2026
 "
 
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
 help_line="Display Linux/macOS system information"
 web_desc_line="Display Linux/macOS system information"
 
-set -uo pipefail # Treat unset variables as an error and fail on pipe errors
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
 
 os_type="$(uname -s)"
 is_macos=false
@@ -37,11 +64,16 @@ function h1 {
     cecho lmag "${txt//?/-}"
 }
 
+# Display usage derived from the help_text
 usage() {
-    echo "Usage: $0 [options]"
-    echo "Options:"
-    grep "# arg:" "$0" | grep -v "grep" | sed 's/^ *//; s/).*# *arg://'
-    exit 1
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
 }
 
 disk=false
@@ -79,7 +111,8 @@ while [[ "${1:-}" != "" ]]; do
             disk=true
             ;;
         -h|--help) # arg: Show help text.
-            usage
+            echo "$help_text"
+            exit 0
             ;;
         -n|--network) # arg: Show network information.
             network=true
@@ -93,6 +126,7 @@ while [[ "${1:-}" != "" ]]; do
         -*|--*)
             echo "Unknown option: ${1:-}"
             usage
+            exit 1
             ;;
         *)
             break
@@ -185,7 +219,7 @@ if $disk; then
                 }
                 if (pct != "" && mount != "") print mount "\t" pct
             }
-        ' | sort
+        ' | sort || true
     else
         df -h --output=target,pcent -x tmpfs -x devtmpfs -x squashfs | tail -n +2 |
         awk '{ pct = $NF; $NF = ""; sub(/[[:space:]]+$/, ""); print $0 "\t" pct }' | sort
@@ -205,22 +239,22 @@ if $processes; then
     h1 "Processes"
     if $is_macos; then
         cecho lgre "Top 5 by CPU"
-        ps -Arco pid,user,%cpu,%mem,comm | head -n 6
+        ps -Arco pid,user,%cpu,%mem,comm | head -n 6 || true
         echo
 
         cecho lgre "Top 5 by memory"
-        ps -Amco pid,user,%cpu,%mem,comm | head -n 6
+        ps -Amco pid,user,%cpu,%mem,comm | head -n 6 || true
         echo
 
         cecho lcya "Processes running : ${cdef}$(ps -A -o pid= | wc -l | xargs)"
         cecho lcya "Zombie processes  : ${cdef}$(ps -Ao stat= | awk '/^Z/ {c++} END {print c+0}')"
     else
         cecho lgre "Top 5 by CPU"
-        ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 6
+        ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 6 || true
         echo
 
         cecho lgre "Top 5 by memory"
-        ps -eo pid,user,%cpu,%mem,comm --sort=-%mem | head -n 6
+        ps -eo pid,user,%cpu,%mem,comm --sort=-%mem | head -n 6 || true
         echo
 
         cecho lcya "Processes running : ${cdef}$(ps -e --no-headers | wc -l)"
@@ -310,7 +344,7 @@ if $network; then
                     lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 {print tolower($8), $9}'
                     lsof -nP -iUDP 2>/dev/null | awk 'NR > 1 && $9 != "*:*" && $9 !~ /->/ {print tolower($8), $9}'
                 } | sort -u
-            )
+            ) || true
         fi
         if [[ -n "$ports_out" ]]; then
             printf '%s\n' "$ports_out" | column -t | sed "

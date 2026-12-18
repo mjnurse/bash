@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+help_text="
+NAME
+    gitdiff - Diffs the current file with its last version in git
+
+USAGE
+    gitdiff [options] <file> [<file> ...]
+
+OPTIONS
+    -h, --help
+        Show help text and exit.
+
+    -p, --prev
+        Diff against the previous commit that modified the file (same as -n 1).
+
+    -n, --back <N>
+        Diff against N commits back in the file's history (0 = HEAD, 1 = previous).
+
+    -r, --ref <ref>
+        Diff against a specific git commit, branch, or tag.
+
+    -s, --side-by-side
+        Display a side-by-side diff.
+
+    -v, --vimdiff
+        Open the diff in vimdiff (historical version is read-only).
+
+    -w, --ignore-whitespace
+        Ignore whitespace changes.
+
+    --stat
+        Show diffstat summary only.
+
+DESCRIPTION
+    Compares one or more working-tree files against their last committed version
+    in git (HEAD by default), including both staged and unstaged changes.
+
+    Works from any directory as long as the target file is inside a git
+    repository. Follows file renames when traversing history with -p or -n.
+
+AUTHOR
+    mjnurse.github.io - 2026
+"
+
+# help_line: Used in "h" (help) bash script. web_desc_line: Used in website builder
+help_line="Diffs the current file with its last version in git"
+web_desc_line="Diffs the current file with its last version in git"
+
+# Display usage derived from the help_text
+usage() {
+    awk '
+    /^USAGE$/ { u=1; next }
+    /^OPTIONS$/ { u=0; os=1; print "Options:"; next }
+    u && NF { sub(/^[[:space:]]+/, "", $0); print "Usage: " $0 }
+    os && /^[[:space:]]+-/ { o=$0; sub(/^[[:space:]]+/, "", o); next }
+    os && o && NF { d=$0; sub(/^[[:space:]]+/, "", d); ops[++n]=o;
+                    dsc[n]=d; l=length(o); if (l>mw) mw=l; o="" }
+    END { for (i=1; i<=n; i++) printf "  %-*s  %s\n", mw, ops[i], dsc[i] }' <<< "$help_text"
+}
+
+set -euo pipefail # Treat unset variables as an error, fail on pipe errors
+#set -x # for debug, or run bash -x <script>
+
+# Terminal Colours
+cdef="\x1b[39m" # default colour
+cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
+cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
+clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
+
+# Create temporary directory with cleanup
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+
+# Split combined short arguments (eg -pw) into individual arguments (-p -w). Split --opt=val.
+new_args=()
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == "--" ]]; then
+        new_args+=("$@")
+        break
+    elif [[ $1 == --*=* ]]; then
+        new_args+=("${1%%=*}" "${1#*=}")
+    elif [[ $1 == -* && $1 != --* && ${#1} -gt 2 ]]; then
+        for ((i=1; i<${#1}; i++)); do
+            arg="${1:i:1}"
+            if [[ $arg == "=" ]]; then new_args+=("${1:i+1}"); break; fi
+            new_args+=("-$arg")
+        done
+    else
+        new_args+=("$1")
+    fi
+    shift
+done
+set -- ${new_args[@]+"${new_args[@]}"}
+
+# Defaults
+back=0
+back_set=n
+ref=""
+mode="default" # default | side-by-side | vimdiff | stat
+ignore_ws=n
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            echo -e "$help_text"
+            exit 0
+            ;;
+        -p|--prev)
+            back=1
+            back_set=y
+            shift
+            ;;
+        -n|--back)
+            if [[ $# -lt 2 ]]; then
+                echo -e "${cred}Error: Option $1 requires a numeric argument.${cdef}" >&2
+                usage >&2
+                exit 1
+            fi
+            if [[ ! $2 =~ ^[0-9]+$ ]]; then
+                echo -e "${cred}Error: Invalid value for $1: '$2' (expected non-negative integer).${cdef}" >&2
+                exit 1
+            fi
+            back="$2"
+            back_set=y
+            shift 2
+            ;;
+        -r|--ref)
+            if [[ $# -lt 2 ]]; then
+                echo -e "${cred}Error: Option $1 requires a git reference.${cdef}" >&2
+                usage >&2
+                exit 1
+            fi
+            ref="$2"
+            shift 2
+            ;;
+        -s|--side-by-side)
+            if [[ $mode != "default" && $mode != "side-by-side" ]]; then
+                echo -e "${cred}Error: Cannot combine -s/--side-by-side with $mode mode.${cdef}" >&2
+                exit 1
+            fi
+            mode="side-by-side"
+            shift
+            ;;
+        -v|--vimdiff)
+            if [[ $mode != "default" && $mode != "vimdiff" ]]; then
+                echo -e "${cred}Error: Cannot combine -v/--vimdiff with $mode mode.${cdef}" >&2
+                exit 1
+            fi
+            mode="vimdiff"
+            shift
+            ;;
+        --stat)
+            if [[ $mode != "default" && $mode != "stat" ]]; then
+                echo -e "${cred}Error: Cannot combine --stat with $mode mode.${cdef}" >&2
+                exit 1
+            fi
+            mode="stat"
+            shift
+            ;;
+        -w|--ignore-whitespace)
+            ignore_ws=y
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*|--*)
+            echo -e "${cred}Unknown option: $1${cdef}" >&2
+            usage >&2
+            exit 1
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Validate option combinations
+if [[ -n "$ref" && $back_set == y ]]; then
+    echo -e "${cred}Error: Cannot combine -r/--ref with -p/--prev or -n/--back.${cdef}" >&2
+    exit 1
+fi
+
+if [[ $mode == "vimdiff" ]] && ! command -v vimdiff >/dev/null 2>&1; then
+    echo -e "${cred}Error: vimdiff is not installed or not in PATH.${cdef}" >&2
+    exit 1
+fi
+
+# Validate required arguments
+if [[ $# -eq 0 ]]; then
+    echo -e "${cred}Error: No file provided.${cdef}" >&2
+    usage >&2
+    exit 1
+fi
+
+diff_file() {
+    local file="$1"
+    local file_dir file_name file_dir_abs file_abs repo_prefix repo_path
+    local commit="" hist_path="" commit_short commit_date commit_subject
+    local target_exists=y
+
+    if [[ -d "$file" ]]; then
+        echo -e "${cred}Error: '$file' is a directory, not a file.${cdef}" >&2
+        return 1
+    fi
+
+    file_dir=$(dirname "$file")
+    file_name=$(basename "$file")
+
+    if [[ ! -d "$file_dir" ]]; then
+        echo -e "${cred}Error: File not found: $file${cdef}" >&2
+        return 1
+    fi
+
+    file_dir_abs=$(cd "$file_dir" && pwd -P)
+    file_abs="${file_dir_abs}/${file_name}"
+
+    if ! git -C "$file_dir_abs" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo -e "${cred}Error: '$file' is not inside a git repository.${cdef}" >&2
+        return 1
+    fi
+
+    if [[ ! -e "$file_abs" ]]; then
+        target_exists=n
+    fi
+
+    if ! git -C "$file_dir_abs" rev-parse --verify HEAD >/dev/null 2>&1; then
+        echo -e "${cred}Error: Repository has no commits yet.${cdef}" >&2
+        return 1
+    fi
+
+    repo_prefix=$(git -C "$file_dir_abs" rev-parse --show-prefix)
+    repo_path="${repo_prefix}${file_name}"
+
+    # Determine target commit and path in that commit
+    if [[ -n "$ref" ]]; then
+        commit=$(git -C "$file_dir_abs" rev-parse --verify "${ref}^{commit}" 2>/dev/null || true)
+        if [[ -z "$commit" ]]; then
+            echo -e "${cred}Error: Invalid git reference: '$ref'${cdef}" >&2
+            return 1
+        fi
+        hist_path="$repo_path"
+        if ! git -C "$file_dir_abs" cat-file -e "${commit}:${hist_path}" 2>/dev/null; then
+            echo -e "${cred}Error: '$file' does not exist in ref '$ref'.${cdef}" >&2
+            return 1
+        fi
+    elif [[ $back -eq 0 ]]; then
+        if ! git -C "$file_dir_abs" cat-file -e "HEAD:${repo_path}" 2>/dev/null; then
+            if [[ $target_exists == n ]]; then
+                echo -e "${cred}Error: File not found: $file${cdef}" >&2
+            else
+                echo -e "${cred}Error: No committed version in HEAD for: $file${cdef}" >&2
+            fi
+            return 1
+        fi
+        commit=$(git -C "$file_dir_abs" log -n 1 --format="%H" -- "$file_name" 2>/dev/null || true)
+        if [[ -z "$commit" ]]; then
+            commit=$(git -C "$file_dir_abs" rev-parse HEAD)
+        fi
+        hist_path="$repo_path"
+    else
+        local target_idx=$((back + 1))
+        IFS=$'\t' read -r commit hist_path < <(
+            git -C "$file_dir_abs" log --follow -n "$target_idx" --name-only --format="===%H" -- "$file_name" 2>/dev/null \
+            | awk -v target="$target_idx" '
+                /^===/ { count++; if (count == target) { hash = substr($0, 4); path = "" } next }
+                count == target && NF && path == "" { path = $0 }
+                END { if (hash != "") printf "%s\t%s\n", hash, path }
+            '
+        ) || true
+        if [[ -z "$commit" ]]; then
+            local total_commits
+            total_commits=$(git -C "$file_dir_abs" log --follow --oneline -- "$file_name" 2>/dev/null | wc -l | tr -d ' ')
+            if [[ $total_commits -eq 0 ]]; then
+                if [[ $target_exists == n ]]; then
+                    echo -e "${cred}Error: File not found: $file${cdef}" >&2
+                else
+                    echo -e "${cred}Error: No git commit history found for: $file${cdef}" >&2
+                fi
+            else
+                echo -e "${cred}Error: Cannot go back $back commit(s) for '$file' (only $total_commits commit(s) in history).${cdef}" >&2
+            fi
+            return 1
+        fi
+        if [[ -z "$hist_path" ]]; then
+            hist_path="$repo_path"
+        fi
+        if ! git -C "$file_dir_abs" cat-file -e "${commit}:${hist_path}" 2>/dev/null; then
+            echo -e "${cred}Error: Could not read '$hist_path' at commit ${commit:0:7}.${cdef}" >&2
+            return 1
+        fi
+    fi
+
+    commit_short=$(git -C "$file_dir_abs" rev-parse --short "$commit")
+    commit_date=$(git -C "$file_dir_abs" show -s --format="%cs" "$commit")
+    commit_subject=$(git -C "$file_dir_abs" show -s --format="%s" "$commit")
+
+    # Materialize the git version into tmpdir for comparison / external tools
+    local hist_file="${tmpdir}/${commit_short}_${file_name}"
+    rm -f "$hist_file"
+    git -C "$file_dir_abs" show "${commit}:${hist_path}" > "$hist_file"
+
+    # Build whitespace flags
+    local diff_ws_args=()
+    if [[ $ignore_ws == y ]]; then
+        diff_ws_args+=(-w)
+    fi
+
+    # Check if there are any differences
+    if [[ $target_exists == y ]]; then
+        if diff -q ${diff_ws_args[@]+"${diff_ws_args[@]}"} "$hist_file" "$file_abs" >/dev/null 2>&1; then
+            echo -e "${cgre}No differences between '${file}' and ${commit_short} (${commit_date}: ${commit_subject}).${cdef}"
+            if [[ -z "$ref" && $back -eq 0 ]]; then
+                local prev_commit
+                prev_commit=$(git -C "$file_dir_abs" log --follow -n 2 --format="%h" -- "$file_name" 2>/dev/null | sed -n '2p' || true)
+                if [[ -n "$prev_commit" ]]; then
+                    echo -e "${cgra}Tip: Use -p (--prev) to diff against the previous commit (${prev_commit}).${cdef}"
+                fi
+            fi
+            return 0
+        fi
+    fi
+
+    # Show compact header when outputting to a terminal
+    if [[ -t 1 && $mode != "vimdiff" ]]; then
+        local label="${commit_short} (${commit_date}: ${commit_subject})"
+        if [[ "$hist_path" != "$repo_path" ]]; then
+            echo -e "${clcya}Comparing ${label} [${hist_path}] -> ${file}${cdef}"
+        else
+            echo -e "${clcya}Comparing ${label} -> ${file}${cdef}"
+        fi
+    fi
+
+    case $mode in
+        vimdiff)
+            chmod a-w "$hist_file"
+            local vim_args=()
+            if [[ $ignore_ws == y ]]; then
+                vim_args+=(-c "set diffopt+=iwhite")
+            fi
+            vimdiff ${vim_args[@]+"${vim_args[@]}"} "$hist_file" "$file_abs"
+            ;;
+        side-by-side)
+            local width=120
+            if [[ -t 1 ]]; then
+                width=$(tput cols 2>/dev/null || echo 120)
+            fi
+            local rhs="$file_abs"
+            if [[ $target_exists == n ]]; then
+                rhs="/dev/null"
+            fi
+            local rc=0
+            diff -y -W "$width" ${diff_ws_args[@]+"${diff_ws_args[@]}"} "$hist_file" "$rhs" || rc=$?
+            if [[ $rc -gt 1 ]]; then
+                return "$rc"
+            fi
+            ;;
+        stat|default)
+            local git_diff_args=()
+            if [[ $ignore_ws == y ]]; then
+                git_diff_args+=(-w)
+            fi
+            if [[ $mode == "stat" ]]; then
+                git_diff_args+=(--stat)
+            fi
+            if [[ "$hist_path" == "$repo_path" ]]; then
+                local diff_target="$commit"
+                if [[ -z "$ref" && $back -eq 0 ]]; then
+                    diff_target="HEAD"
+                fi
+                git -C "$file_dir_abs" diff ${git_diff_args[@]+"${git_diff_args[@]}"} "$diff_target" -- "$file_name"
+            else
+                local rhs="$file_abs"
+                if [[ $target_exists == n ]]; then
+                    rhs="/dev/null"
+                fi
+                local rc=0
+                git -C "$file_dir_abs" diff ${git_diff_args[@]+"${git_diff_args[@]}"} --no-index -- "$hist_file" "$rhs" || rc=$?
+                if [[ $rc -gt 1 ]]; then
+                    return "$rc"
+                fi
+            fi
+            ;;
+    esac
+}
+
+exit_code=0
+for target in "$@"; do
+    if ! diff_file "$target"; then
+        exit_code=1
+    fi
+done
+
+exit "$exit_code"
