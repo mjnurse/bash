@@ -59,6 +59,8 @@ case "$(uname -s)" in
         markdown-toclipboard() {
             pandoc -f gfm -t html "$1" | powershell.exe -NoProfile -Command '[Console]::InputEncoding=[Text.Encoding]::UTF8; $h = $input | Out-String; Set-Clipboard -AsHtml $h'
         }
+        alias pn="$HOME/bin/pn" # help_line: Add project note [<project> [<note>]]
+        alias pd="$HOME/bin/pd" # help_line: Add project document [<project>]
         ;;
     Darwin)
         export OS=Mac

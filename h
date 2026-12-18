@@ -23,7 +23,7 @@ DESCRIPTION
     Wildcards are allowed in the search strings.
 
 AUTHOR
-    mjnurse.github.io - 2020
+    mjnurse.github.io - 2026
 "
 
 # set -o errexit
@@ -39,9 +39,12 @@ cbla="\x1b[30m"; cgra="\x1b[90m"; clgra="\x1b[37m"; cwhi="\x1b[97m"
 cred="\x1b[31m"; cgre="\x1b[32m"; cyel="\x1b[33m"; cblu="\x1b[34m"; cmag="\x1b[35m"; ccya="\x1b[36m";
 clred="\x1b[91m"; clgre="\x1b[92m"; clyel="\x1b[93m"; clblu="\x1b[94m"; clmag="\x1b[95m"; clcya="\x1b[96m"
 
-function cecho {
-    color=c$1; shift
-    echo -e "${!color}$*${cdef}"
+function hdr {
+    str="$*"
+    line=$(echo -e "$str" | sed $'s/\\x1b\\[[0-?]*[ -/]*[@-~]//g; s/  *$//;s/./-/g')
+    echo -e "${clmag}${line}${cdef}"
+    echo -e "${clmag}$*${cdef}"
+    echo -e "${clmag}${line}${cdef}"
 }
 
 help_line="Extracts and displays the help_lines"
@@ -103,9 +106,7 @@ find . -maxdepth 1 -type f -executable -printf "%f\n" \
 
 if [[ $noissues_yn == n ]]; then
     if [[ $(cat /tmp/h.tmp | wc -l) != 0 ]]; then
-        cecho lmag -------------
-        cecho lmag No help_line:
-        cecho lmag -------------
+        hdr No help_line:
         cat /tmp/h.tmp \
            | grep -E --ignore-case "${filter}" \
            | sed "/\.dat$/d; /^vimspell/d;
@@ -125,9 +126,7 @@ if [[ $noissues_yn == n ]]; then
 
     # if [[ $(cat /tmp/h.tmp | wc -l) != 0 && "$filter" == ".*" ]]; then
     if [[ $(cat /tmp/h.tmp | wc -l) != 0 ]]; then
-        cecho lmag --------------
-        cecho lmag help_line: tbc
-        cecho lmag --------------
+        hdr help_line: tbc
         cat /tmp/h.tmp | sed "/tidy/d"
     fi
 fi
@@ -139,9 +138,7 @@ if [[ $issues_only_yn == n ]]; then
         fil="(filter: *$filter*)"
         lin=$(echo $fil | sed 's/./-/g; s/$/-/')
     fi
-    cecho lmag -----------$lin
-    cecho lmag help_lines: $cmag$fil
-    cecho lmag -----------$lin
+    hdr help_lines: $cmag$fil
 fi
 
 if [[ $issues_only_yn == y ]]; then
@@ -154,7 +151,7 @@ find . -maxdepth 1 -type f -executable -printf "%f\n" \
     | xargs grep --ignore-case -H -s -i -e "^help_line=" -e "^-- help_line:" | egrep --ignore-case "$filter" > /tmp/h.tmp
 
 # Append any alias descriptions to the help lines
-aliases="$(grep -E --ignore-case "^alias " ~/mjnurse/bash/mjn-bashrc)"
+aliases="$(grep -E --ignore-case "^ *alias " $HOME/mjnurse/bash/mjn-bashrc)"
 while IFS= read -r line; do
     # Extract the script name (text before the first colon)
     script_name=$(echo "$line" | cut -d: -f1)
@@ -162,7 +159,7 @@ while IFS= read -r line; do
 
     # Check if an alias exists for this script name
     alias_desc=$(alias | grep --ignore-case "$script_name" 2>/dev/null | sed "s/^alias $script_name='\(.*\)'$/\1/")
-    alias_desc="$(egrep --ignore-case "alias.*'$script_name'" <<< "$aliases" | sed 's/^alias  *\([^=]*\)=.*/\1/')"
+    alias_desc="$(egrep --ignore-case "alias.*'$script_name'" <<< "$aliases" | sed 's/^ *alias  *\([^=]*\)=.*/\1/')"
     # echo ALIAS: $alias_desc
 
     # If an alias exists and is different from the script name itself
@@ -182,9 +179,9 @@ if [[ -f ~/mjnurse/bash/mjn-bashrc ]]; then
         egrep --ignore-case "$filter" | \
         sed 's/ *# *func: *\([^ :]\+\): *\(.*\)$/\1:help_line="\2 #CGRA(bash-function)#CDEF"/' >> /tmp/h.tmp
 
-    grep -E --ignore-case "^alias.*#" ~/mjnurse/bash/mjn-bashrc | \
+    grep -E --ignore-case "^ *alias.*#" ~/mjnurse/bash/mjn-bashrc | \
         egrep --ignore-case "$filter" | \
-        sed 's/alias *\([^=]*\)=\(.*\)# help_line:*=* *\(.*\) *$/\1:help_line="\3 #CGRA(alias-only)#CDEF"/' >> /tmp/h.tmp
+        sed 's/ *alias *\([^=]*\)=\(.*\)# help_line:*=* *\(.*\) *$/\1:help_line="\3 #CGRA(alias-only)#CDEF"/' >> /tmp/h.tmp
 fi
 
 function list() {
@@ -226,9 +223,7 @@ list /tmp/h.tmp
 if [[ "$running_elsewhere_yn" == "y"  && -e /tmp/h.l.tmp ]]; then
     if [[ "$(cat /tmp/h.l.tmp | wc -l)" -gt 0 ]]; then
         echo
-        cecho lmag -------------
-        cecho lmag Local Scripts
-        cecho lmag -------------
+        hdr Local Scripts
         list /tmp/h.l.tmp
     fi
 fi
